@@ -153,6 +153,86 @@ export default tseslint.config(
   },
 
   {
+    // The explorer is a viewer: it reads a database and writes markup. It must
+    // not be able to reach a signing path, an x402 runtime, the examples or a
+    // second HTTP client, and it must not be able to build markup out of a
+    // string that was not escaped — no `dangerouslySetInnerHTML`, no `innerHTML`.
+    // BUILD_SPEC.md:194 states that as an acceptance criterion; the syntax rules
+    // below enforce it without a React plugin, since this UI is a dependency-free
+    // renderer rather than a React app.
+    //
+    // Amounts are stroop integer strings from the database to the screen, so no
+    // numeric conversion is allowed in the source. The HTML-injection selectors
+    // and the numeric-conversion selectors are in ONE list: two blocks declaring
+    // the same rule would replace each other rather than add to each other.
+    files: ["packages/explorer/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@x402/stellar",
+              message: "packages/explorer is a viewer: it must not import a signing package.",
+            },
+            {
+              name: "@x402/core",
+              message: "packages/explorer must not import the x402 runtime.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message: "packages/explorer must not import the Stellar SDK: Keypair signs.",
+            },
+            {
+              name: "@x402-lens/example-broken",
+              message: "packages/explorer must not import examples/broken: it signs.",
+            },
+            { name: "undici", message: "packages/explorer makes no outbound request." },
+            { name: "axios", message: "packages/explorer makes no outbound request." },
+            { name: "node-fetch", message: "packages/explorer makes no outbound request." },
+          ],
+          patterns: [
+            {
+              group: ["@x402/*", "@stellar/*"],
+              message: "packages/explorer must not import a signing or runtime package.",
+            },
+            {
+              group: ["**/examples/*"],
+              message: "packages/explorer must not import examples/broken: it signs.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "Assigning HTML from a string is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: "insertAdjacentHTML is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.name='Number']",
+          message: "No numeric conversion in the explorer: amounts stay stroop strings.",
+        },
+        {
+          selector: "CallExpression[callee.name=/^parse(Int|Float)$/]",
+          message: "No numeric conversion in the explorer: amounts stay stroop strings.",
+        },
+      ],
+    },
+  },
+  {
     // Nothing under packages/ may import the examples. The examples can sign —
     // they are the only place in the repo that can — and a signing path that
     // reaches the engine, the probes, the MCP surface or the store would break

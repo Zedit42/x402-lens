@@ -59,6 +59,22 @@ importers:
 
   packages/core: {}
 
+  packages/explorer:
+    dependencies:
+      '@x402-lens/core':
+        specifier: workspace:*
+        version: link:../core
+      better-sqlite3:
+        specifier: 13.2.0
+        version: 13.2.0
+    devDependencies:
+      '@types/better-sqlite3':
+        specifier: 9.6.0
+        version: 9.6.0
+      '@x402-lens/store':
+        specifier: workspace:*
+        version: link:../store
+
   packages/mcp:
     dependencies:
       '@modelcontextprotocol/sdk':

@@ -1,0 +1,26 @@
+{
+  "name": "@x402-lens/explorer",
+  "version": "0.0.0",
+  "description": "Local, read-only web view of the trace store. Binds to localhost, opens the database readonly, renders diagnosis semantics distinctly.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "start": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@x402-lens/core": "workspace:*",
+    "better-sqlite3": "13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "9.6.0",
+    "@x402-lens/store": "workspace:*"
+  }
+}

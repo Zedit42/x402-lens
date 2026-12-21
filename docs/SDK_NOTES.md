@@ -814,3 +814,52 @@ proved, not assumed. Scenario 3 is arranged by a local stub resource server:
 a real facilitator always echoes `PAYMENT-RESPONSE`
 (`@x402/core` 2.34.0 `dist/cjs/http/index.js:1270`), so no real server produces
 that state.
+
+## 28. The explorer is a viewer, and the rules that keep it one
+
+BUILD_SPEC.md §4 names `packages/explorer/` as "web UI reading the trace store"
+and does not name a framework. No React, no bundler, no templating engine: the
+whole UI is a string renderer over two routes plus a `node:http` server. That is
+the least dependency that can still be audited line by line, and it removes the
+escape hatches a framework would add — there is no JSX, so `react/no-danger` has
+nothing to attach to and the ban is written as eslint `no-restricted-syntax`
+instead (`dangerouslySetInnerHTML`, `innerHTML`, `outerHTML`,
+`insertAdjacentHTML`), in the same `no-restricted-syntax` list as the
+numeric-conversion selectors.
+
+That list being one list is the same lesson as §27: two eslint config blocks
+declaring the *same* rule name replace each other rather than merging, so a
+second block for the "no `Number()`" selectors silently switched the injection
+selectors off. Observed while proving the rule fired, and fixed by merging the
+selectors into one block. The proof kept is a lint run on a file that carries all
+three constructs, reporting three errors from one rule name.
+
+Amounts never become numbers: `formatStroops()` is string slicing and
+`padStart(7, "0")`, and a test formats `9007199254740993` (2^53 + 1, which a
+double would round to 2^53) and asserts the full digit string survives. The
+eslint rule bans `Number()`, `parseInt` and `parseFloat` in `src/`, so the
+compiler is not the only thing standing between a stroop string and a float.
+
+The read path opens better-sqlite3 with `readonly: true, fileMustExist: true`. A
+test reaches past the class through a cast and asserts an `INSERT` on that handle
+throws `readonly` — the guarantee is the connection's, not the API's, so it holds
+even if someone adds a method. The reader refuses a `user_version` above the one
+it knows instead of parsing columns it has never seen.
+
+Two side effects worth recording:
+
+- **A readonly reader recreates `-shm`/`-wal` and cannot remove them.** The writer
+  checkpoints on close (§26); checkpointing is a write, so the reader cannot.
+  Observed and asserted in `packages/explorer/test/store-reader.test.ts`. Both
+  names are already in `.gitignore`.
+- **A `readonly` connection to a WAL database reports `journal_mode = wal`**, so
+  the reader does not need to set or check it, and does not.
+
+`stellar.expert` URL shape was verified against the real API, not assumed:
+`https://api.stellar.expert/explorer/testnet/tx/<hash>` answers 200 for
+`7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d` (testnet,
+ledger 6371586) and 404 for a bogus hash; the same hash on `/public/` answers
+402, which confirms the network segment is what chooses the explorer. The HTML
+route `https://stellar.expert/explorer/{public,testnet}/tx/<hash>` answers 200
+for any path, valid hash or not, so the *HTML* status is not a check of anything
+— the API is what was used to verify the shape.

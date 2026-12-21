@@ -52,6 +52,22 @@ jobs:
           fi
           echo "core network-free: ok"
 
+      - name: Explorer binds no wildcard and injects no markup
+        run: |
+          # Two claims, checked mechanically: the listener address is loopback
+          # only, and no HTML-injection sink exists in the explorer's source.
+          if grep -rnE '0\.0\.0\.0|"::"' packages/explorer/src; then
+            echo "packages/explorer must bind loopback only"
+            exit 1
+          fi
+          hits=$(grep -rnE 'dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML' packages/explorer/src || true)
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "no HTML injection sink is allowed in the explorer"
+            exit 1
+          fi
+          echo "explorer loopback-only and markup-safe: ok"
+
       - name: Typecheck
         run: pnpm typecheck
 

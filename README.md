@@ -3,12 +3,18 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: steps 1 through 6 of the build order are done** — repository skeleton,
+**Status: steps 1 through 7 of the build order are done** — repository skeleton,
 CI, the `Diagnosis` contract, the declarative cause ruleset, the read-only ledger
-probe layer, the MCP server, the append-only trace store, and the three broken
-payment scenarios under `examples/broken`. The explorer (step 7) is next. See
+probe layer, the MCP server, the append-only trace store, the three broken
+payment scenarios under `examples/broken`, and the explorer. Step 8 (README,
+measured numbers, clean-clone test) is next. See
 [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
 `@x402/stellar` 2.34.0.
+
+**CI is configured but has never run for this repository.** The working copy has
+no git remote, so `.github/workflows/ci.yml` has not executed once. Every number
+in this README comes from a local `pnpm verify` on macOS, not from a green
+pipeline.
 
 ## Layout
 
@@ -18,6 +24,7 @@ packages/probes/   read-only Soroban RPC reads: account, trustline, balance
 packages/mcp/      three MCP tools. Never signs, never holds a key.
 packages/store/    append-only trace store. SQLite via better-sqlite3, plus an
                    in-memory implementation under the same contract tests.
+packages/explorer/ local, read-only web view of the store. Binds 127.0.0.1 only.
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 ```
 
@@ -136,6 +143,56 @@ pnpm -C examples/broken demo      # diagnose the fixtures, file them in a store
 `capture` is the only command here that touches the network and it is not part
 of `pnpm verify`; `test` and `demo` read the recorded fixtures.
 
+
+### The explorer
+
+A local page over the trace store: a list of traces newest first, filterable by
+outcome, and a detail view that renders the six spec stages as a pipeline.
+
+```bash
+pnpm -C examples/broken demo            # writes records/examples-broken.sqlite
+pnpm -C packages/explorer start         # http://127.0.0.1:4319/
+pnpm -C packages/explorer start records/examples-broken.sqlite 5000
+```
+
+It is a viewer and only a viewer:
+
+- **Binds `127.0.0.1`, never `0.0.0.0`.** There is no flag to change that, so
+  there is nothing to expose by accident (`src/server.ts`, `bindHost()`).
+- **Opens the database `readonly: true` with `fileMustExist: true`.** SQLite
+  itself refuses writes on the handle; a test reaches past the API on purpose and
+  asserts the `INSERT` throws `readonly`. The package contains no `INSERT`,
+  `UPDATE` or `DELETE`.
+- **Answers GET and HEAD only.** `POST`/`PUT`/`PATCH`/`DELETE` get 405 with
+  `Allow: GET, HEAD`.
+- **Escapes everything.** No `dangerouslySetInnerHTML`, no `innerHTML`, no
+  `insertAdjacentHTML` — enforced by an eslint `no-restricted-syntax` rule and by
+  a source-level test, and there is no CSS-in-JS or templating layer to route
+  around it. A hostile `traceId` in the store renders as text.
+- **Makes no outbound request.** No font, no script, no stylesheet fetch; the
+  only external URL it builds is the stellar.expert link for a transaction hash
+  that is already in the record, and only when the hash is a real 64-character
+  hex hash.
+
+Three things it must not blur, and does not:
+
+| | how it shows |
+| --- | --- |
+| `settlement_pending` vs `failed` | different badge colour **and** different words: "settlement_pending — not settled yet" vs "failed". A pending payment is never styled as a failed one. |
+| `retryable` | written out on every attempt: "retryable: no" / "retryable: yes". |
+| `traceCorrelation: "parameters"` | a visible banner on the detail view saying the trace was grouped by parameters alone and that two separate payments with the same parameters would appear as one payment with multiple attempts. |
+
+The condition sentence is rendered exactly as the engine produced it. The
+explorer adds no advice and no command — the word "remediation" does not appear
+in it, and the UI has no text that suggests an action.
+
+**One caveat, recorded rather than hidden.** The store's writer checkpoints its
+WAL and leaves no sidecars on close; a *readonly* reader cannot checkpoint,
+because checkpointing writes. Opening `records/examples-broken.sqlite` in the
+explorer therefore recreates `-shm`/`-wal` next to it and leaves them behind.
+`packages/explorer/test/store-reader.test.ts` asserts exactly that, so the
+behaviour is documented instead of surprising. Both files are in `.gitignore`.
+
 ## Where we differ from the spec
 
 **Read-only, restated precisely.** The lens never signs and never broadcasts to
@@ -199,6 +256,9 @@ pnpm -C examples/broken capture   # re-record them (network; not in CI)
 pnpm -C examples/broken demo      # diagnose them and file the traces
 
 X402_LENS_LIVE=1 pnpm -C packages/probes test   # opt-in testnet probe tests
+
+pnpm -C examples/broken demo      # file the three scenarios in a store
+pnpm -C packages/explorer start   # browse them at http://127.0.0.1:4319/
 ```
 
 `pnpm verify` never touches the network: the scenario tests and the probe tests
