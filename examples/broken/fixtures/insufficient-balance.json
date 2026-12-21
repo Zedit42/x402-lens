@@ -1,0 +1,27 @@
+{
+  "scenario": "insufficient-balance",
+  "summary": "GA222IF5CAODCVDK7IAACYHQDDERQFZXF66QYIXJ7S347HC3EPWEWLWO holds a trustline for CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA with 100000 stroops and the payment asks for 500000, so the client's own simulation throws InsufficientBalanceError before anything is signed.",
+  "source": "testnet",
+  "capturedAt": "2026-12-21T19:23:20.686Z",
+  "ledger": 6371468,
+  "clientException": {
+    "kind": "client_exception",
+    "name": "InsufficientBalanceError",
+    "message": "Stellar account GA222IF5CAODCVDK7IAACYHQDDERQFZXF66QYIXJ7S347HC3EPWEWLWO has insufficient balance for asset CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA: HostError: Error(Contract, #10)",
+    "account": "GA222IF5CAODCVDK7IAACYHQDDERQFZXF66QYIXJ7S347HC3EPWEWLWO",
+    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "cause": "HostError: Error(Contract, #10)"
+  },
+  "facilitator": null,
+  "paymentResponseHeaderPresent": false,
+  "paymentResponseHeaderName": null,
+  "requirements": {
+    "amount": "500000",
+    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "assetCode": "USDC",
+    "payTo": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "network": "stellar:testnet",
+    "payer": "GA222IF5CAODCVDK7IAACYHQDDERQFZXF66QYIXJ7S347HC3EPWEWLWO"
+  },
+  "realTestnet": true
+}

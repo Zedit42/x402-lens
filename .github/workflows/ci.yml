@@ -56,4 +56,7 @@ jobs:
         run: pnpm typecheck
 
       - name: Test
+        # No seed is present on CI: the scenario tests and the probe tests read
+        # recorded fixtures, and the network-facing commands
+        # (`examples/broken capture`, `X402_LENS_LIVE=1`) are opt-in and off.
         run: pnpm test

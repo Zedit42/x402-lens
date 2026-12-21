@@ -337,7 +337,7 @@ export interface TransactionSnapshot {
  * A client-side exception, as thrown by the official client.
  *
  * The client calls `handleSimulationResult` twice: once after
- * `AssembledTransaction.build` and once after `signAuthEntries`
+ * `AssembledTransaction.build` and once after the auth entry has been signed
  * (`@x402/stellar` 2.34.0, exact/client/index.js lines 305 and 320). So a
  * `TrustlineMissingError` or `InsufficientBalanceError` can be thrown with a
  * signed authorization entry already produced. Neither throw reaches the

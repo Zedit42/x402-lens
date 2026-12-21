@@ -29,6 +29,18 @@ export type {
 } from "./types.js";
 export { SPEND_CONTROLS_PREFIX, isSpendControlsRejection } from "./client-errors.js";
 export { isConditionShaped, conditionShapeViolations } from "./condition.js";
+export {
+  PAYMENT_RESPONSE_HEADER,
+  PAYMENT_RESPONSE_HEADER_NAMES,
+  PAYMENT_RESPONSE_HEADER_V1,
+  readPaymentResponseHeader,
+} from "./headers.js";
+export type {
+  HeaderBag,
+  PaymentResponseHeaderName,
+  PaymentResponseHeaderReading,
+  PaymentResponseReceipt,
+} from "./headers.js";
 export { compareStroops, isStroopString } from "./stroops.js";
 export {
   containsStellarSecretSeed,

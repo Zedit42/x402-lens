@@ -3,9 +3,10 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: steps 1 through 5 of the build order are done** — repository skeleton,
+**Status: steps 1 through 6 of the build order are done** — repository skeleton,
 CI, the `Diagnosis` contract, the declarative cause ruleset, the read-only ledger
-probe layer, the MCP server, and the append-only trace store. See
+probe layer, the MCP server, the append-only trace store, and the three broken
+payment scenarios under `examples/broken`. The explorer (step 7) is next. See
 [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
 `@x402/stellar` 2.34.0.
 
@@ -93,6 +94,48 @@ distinct payments with identical parameters are then **not** distinguishable.
 That is the limit, stated rather than hidden; the digest itself is in
 `evidence.paymentDigest`.
 
+## The three broken scenarios
+
+`examples/broken` is the demo, and the only package in this repository that may
+sign: it is the only importer of `@x402/stellar`'s client. Nothing under
+`packages/` can import it — an eslint rule
+(`@typescript-eslint/no-restricted-imports`) refuses the import, and the same
+rule set refuses signing primitives inside the packages.
+
+| scenario | where it comes from | what fails | cause |
+| --- | --- | --- | --- |
+| `missing-trustline` | **real testnet**, ledger 6371468 | `TrustlineMissingError` before signing | `no_trustline` |
+| `insufficient-balance` | **real testnet**, ledger 6371468 | `InsufficientBalanceError` before signing | `insufficient_balance` |
+| `no-payment-response` | **arranged**, not observed — local stub resource server | 402 with neither receipt header | `payment_response_missing` |
+
+The third one is a constructed state, recorded as such: its fixture says
+`"source": "stub-resource-server"` and `"realTestnet": false`. A well-behaved
+facilitator always echoes `PAYMENT-RESPONSE`, so a capture of this failure from
+a real one is not possible; the script starts a local HTTP server that answers
+402 and withholds the header. The fixture is not passed off as a capture.
+
+**Scenarios 1 and 2 need no seed at all.** The failure happens inside the
+client's own simulation check, before any signature is requested
+(`@x402/stellar` 2.34.0 `exact/client/index.js:291` / `:327`); the capture hands
+the scheme a signer that throws if it is ever called, so reaching the error is
+itself the proof. `X402_LENS_EXAMPLE_SEED` is only read by
+`examples/broken/src/seed.ts`, only from the environment (the name is in
+`.env.example`, no value is), and when it is unset the scripts print which
+variable they need instead of crashing.
+
+Both receipt header names are read — v2 `PAYMENT-RESPONSE` and v1
+`X-PAYMENT-RESPONSE` — and neither is ever written by anything here
+(`packages/core/src/headers.ts`, 9 tests).
+
+```bash
+pnpm -C examples/broken test      # fixture-driven, always in CI, no network
+pnpm -C examples/broken capture   # re-record the scenarios (network + testnet)
+pnpm -C examples/broken demo      # diagnose the fixtures, file them in a store
+```
+
+`capture` is the only command here that touches the network and it is not part
+of `pnpm verify`; `test` and `demo` read the recorded fixtures.
+
 ## Where we differ from the spec
 
 **Read-only, restated precisely.** The lens never signs and never broadcasts to
@@ -150,4 +193,14 @@ submission, as §15 asks.
 ```bash
 pnpm install
 pnpm verify     # format, lint, typecheck, test, secret-scan
+
+pnpm -C examples/broken test      # the three scenarios, from recorded fixtures
+pnpm -C examples/broken capture   # re-record them (network; not in CI)
+pnpm -C examples/broken demo      # diagnose them and file the traces
+
+X402_LENS_LIVE=1 pnpm -C packages/probes test   # opt-in testnet probe tests
 ```
+
+`pnpm verify` never touches the network: the scenario tests and the probe tests
+read recorded fixtures, and the only network-capable commands (`capture`,
+`X402_LENS_LIVE=1`) are opt-in and off in CI.

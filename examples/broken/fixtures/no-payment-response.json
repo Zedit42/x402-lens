@@ -1,0 +1,20 @@
+{
+  "scenario": "no-payment-response",
+  "summary": "A 402 response from a resource server that carries neither PAYMENT-RESPONSE nor X-PAYMENT-RESPONSE, so the settlement outcome is not observable by the caller.",
+  "source": "stub-resource-server",
+  "capturedAt": "2026-12-21T19:23:21.039Z",
+  "ledger": null,
+  "clientException": null,
+  "facilitator": null,
+  "paymentResponseHeaderPresent": false,
+  "paymentResponseHeaderName": null,
+  "requirements": {
+    "amount": "100000",
+    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "assetCode": "USDC",
+    "payTo": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "network": "stellar:testnet",
+    "payer": null
+  },
+  "realTestnet": false
+}

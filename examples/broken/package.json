@@ -1,0 +1,19 @@
+{
+  "name": "@x402-lens/example-broken",
+  "version": "0.0.0",
+  "description": "Three broken x402 payment scenarios on testnet, for the demo. The only place in this repository that can sign.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "capture": "tsx src/capture.ts",
+    "demo": "tsx src/run.ts"
+  },
+  "dependencies": {
+    "@x402-lens/core": "workspace:*",
+    "@x402-lens/store": "workspace:*",
+    "@x402/stellar": "2.34.0"
+  }
+}

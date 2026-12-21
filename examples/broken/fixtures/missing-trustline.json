@@ -1,0 +1,27 @@
+{
+  "scenario": "missing-trustline",
+  "summary": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7 holds no trustline for CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA, so the client's own simulation throws TrustlineMissingError before anything is signed.",
+  "source": "testnet",
+  "capturedAt": "2026-12-21T19:23:19.665Z",
+  "ledger": 6371468,
+  "clientException": {
+    "kind": "client_exception",
+    "name": "TrustlineMissingError",
+    "message": "Stellar trustline is missing for account GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7 and asset CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA: HostError: Error(Contract, #13)",
+    "account": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "cause": "HostError: Error(Contract, #13)"
+  },
+  "facilitator": null,
+  "paymentResponseHeaderPresent": false,
+  "paymentResponseHeaderName": null,
+  "requirements": {
+    "amount": "100000",
+    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "assetCode": "USDC",
+    "payTo": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "network": "stellar:testnet",
+    "payer": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"
+  },
+  "realTestnet": true
+}

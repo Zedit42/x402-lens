@@ -776,3 +776,41 @@ for the same file. The lock semantics are SQLite's, not this package's, and the
 in-process test above exercises the same pragma, but cross-process contention
 has not been observed here. Migration 1→2 is likewise a design note only: there
 is a `switch` on `user_version` with one case; no second step exists yet.
+
+## 27. `examples/broken` is the only signing code, and one grep criterion was narrowed
+
+The demo has to produce real failures on testnet, so it signs; nothing else in
+the repository may. The boundary is enforced with eslint rather than described:
+`packages/{core,probes,mcp,store}` carry a
+`@typescript-eslint/no-restricted-imports` block that refuses
+`@x402-lens/example-broken` and anything matching `**/examples/*`. The rule name
+matters — it is the typescript-eslint rule, not the base one, because the two
+lists are independent and both apply; adding the ban to the base rule replaced
+the per-package import bans instead of extending them, which was observed while
+writing this block (core's `node:http` ban stopped firing). Both rules now fire
+in a single `pnpm lint` run on one file, which is the proof kept for it.
+
+`Keypair.fromPublicKey` is allowed inside `packages/probes` and the grep
+criterion was narrowed to say so. It is not a signing primitive: it encodes a
+public key into an `xdr.AccountId` for a `getLedgerEntries` key and holds no
+secret. The criterion used from here on is
+
+```
+grep -rnE "Keypair\.fromSecret|Keypair\.random|fromSecret|\.sign\(|signAuthEntr|sendTransaction|submitTransaction" packages/{core,probes,mcp,store}/src
+```
+
+which returns nothing, while the older pattern that also matched `Keypair`
+returned the one legitimate `fromPublicKey` call. Two attempts to replace it —
+`Address.toAccountId()` (absent from the 17.5.0 typings) and
+`xdr.PublicKey.publicKeyTypeEd25519` fed to `LedgerKeyAccount` (wrong type) —
+were abandoned rather than pursued; the encoding stays as it was, and the
+criterion, not the code, was wrong.
+
+What the scenarios record, and which of them are real, is stated in the README
+and in each fixture (`"source"`, `"realTestnet"`). Scenarios 1 and 2 are testnet
+ledger 6371468 and fail before a signature is asked for — the capture hands the
+scheme a signer that throws if called, so the absence of a signing request is
+proved, not assumed. Scenario 3 is arranged by a local stub resource server:
+a real facilitator always echoes `PAYMENT-RESPONSE`
+(`@x402/core` 2.34.0 `dist/cjs/http/index.js:1270`), so no real server produces
+that state.

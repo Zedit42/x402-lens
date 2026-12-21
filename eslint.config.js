@@ -151,6 +151,37 @@ export default tseslint.config(
       ],
     },
   },
+
+  {
+    // Nothing under packages/ may import the examples. The examples can sign —
+    // they are the only place in the repo that can — and a signing path that
+    // reaches the engine, the probes, the MCP surface or the store would break
+    // the read-only constraint (§3) at the one point it is not negotiable.
+    //
+    // Spelled with the typescript-eslint rule rather than the base one so this
+    // block adds to the per-package import bans above instead of replacing
+    // them: the two rule names are independent, so both lists apply.
+    files: [
+      "packages/core/**/*.ts",
+      "packages/probes/**/*.ts",
+      "packages/mcp/**/*.ts",
+      "packages/store/**/*.ts",
+    ],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@x402-lens/example-broken", "@x402-lens/example-broken/*", "**/examples/*"],
+              message:
+                "packages must not import examples/broken: it is the only signing code in the repo.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   {
     languageOptions: {
       parserOptions: {
