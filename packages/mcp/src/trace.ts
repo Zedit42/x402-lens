@@ -15,71 +15,17 @@
 
 import { createHash } from "node:crypto";
 
-import type { Diagnosis } from "@x402-lens/core";
+import type { StoredAttempt, Trace, TraceStore } from "@x402-lens/core";
 
-/** One stored attempt, with the order it arrived in. */
-export interface StoredAttempt {
-  /** Monotonic sequence number, so ordering never depends on a clock. */
-  sequence: number;
-  /** Wall-clock time the attempt was filed, ISO 8601. */
-  recordedAt: string;
-  /** The diagnosis produced for the attempt. */
-  diagnosis: Diagnosis;
-}
+export type { StoredAttempt, Trace, TraceStore };
 
-/** Every attempt filed under one logical payment. */
-export interface Trace {
-  traceId: string;
-  attempts: StoredAttempt[];
-}
-
-/** What a trace store must do. Only this interface changes when storage moves. */
-export interface TraceStore {
-  /** Files one diagnosis under its traceId and returns the stored attempt. */
-  append(diagnosis: Diagnosis, recordedAt?: string): StoredAttempt;
-  /** Every attempt for one traceId, oldest first. Empty when unknown. */
-  attempts(traceId: string): StoredAttempt[];
-  /** The trace for one traceId, or null when nothing is stored. */
-  get(traceId: string): Trace | null;
-  /** Trace ids in the order they were first written. */
-  ids(): string[];
-}
-
-/** An in-memory store. Nothing is persisted: this step has no store package. */
-export class InMemoryTraceStore implements TraceStore {
-  private readonly traces = new Map<string, StoredAttempt[]>();
-  private readonly order: string[] = [];
-  private sequence = 0;
-
-  append(diagnosis: Diagnosis, recordedAt: string = new Date().toISOString()): StoredAttempt {
-    const existing = this.traces.get(diagnosis.traceId);
-    this.sequence += 1;
-    const stored: StoredAttempt = { sequence: this.sequence, recordedAt, diagnosis };
-    if (existing === undefined) {
-      this.traces.set(diagnosis.traceId, [stored]);
-      this.order.push(diagnosis.traceId);
-    } else {
-      existing.push(stored);
-    }
-    return stored;
-  }
-
-  attempts(traceId: string): StoredAttempt[] {
-    return [...(this.traces.get(traceId) ?? [])].sort((a, b) => a.sequence - b.sequence);
-  }
-
-  get(traceId: string): Trace | null {
-    const found = this.traces.get(traceId);
-    if (found === undefined) {
-      return null;
-    }
-    return { traceId, attempts: this.attempts(traceId) };
-  }
-
-  ids(): string[] {
-    return [...this.order];
-  }
-}
+/**
+ * The in-memory store now lives in `@x402-lens/store`, beside the SQLite one and
+ * under the same contract tests. Re-exported here so this package's public
+ * surface is unchanged, and so there is exactly one in-memory implementation to
+ * keep honest.
+ */
+export { InMemoryTraceStore } from "@x402-lens/store";
 
 /** The facts a traceId is derived from. */
 export interface TraceIdentity {

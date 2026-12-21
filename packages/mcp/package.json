@@ -17,6 +17,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
     "@x402-lens/core": "workspace:*",
+    "@x402-lens/store": "workspace:*",
     "zod": "4.6.7"
   }
 }

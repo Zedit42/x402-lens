@@ -30,5 +30,10 @@
     "vitest": "^4.1.12",
     "zod": "4.6.7"
   },
-  "type": "module"
+  "type": "module",
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3"
+    ]
+  }
 }

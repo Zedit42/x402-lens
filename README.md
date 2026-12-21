@@ -3,10 +3,11 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: steps 1 through 4 of the build order are done** — repository skeleton,
+**Status: steps 1 through 5 of the build order are done** — repository skeleton,
 CI, the `Diagnosis` contract, the declarative cause ruleset, the read-only ledger
-probe layer, and the MCP server. See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md)
-for the reconciliation with `@x402/stellar` 2.34.0.
+probe layer, the MCP server, and the append-only trace store. See
+[`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
+`@x402/stellar` 2.34.0.
 
 ## Layout
 
@@ -14,6 +15,8 @@ for the reconciliation with `@x402/stellar` 2.34.0.
 packages/core/     diagnosis engine, types. No I/O, no server, no SDK.
 packages/probes/   read-only Soroban RPC reads: account, trustline, balance
 packages/mcp/      three MCP tools. Never signs, never holds a key.
+packages/store/    append-only trace store. SQLite via better-sqlite3, plus an
+                   in-memory implementation under the same contract tests.
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 ```
 
@@ -49,9 +52,43 @@ ask for it:
 X402_LENS_LIVE=1 pnpm -C packages/probes test
 ```
 
+The store tests touch no network and no shared file: each opens its own database
+under a temporary directory and closes it in `afterEach`, and the retention and
+ordering tests run on an injected clock rather than waiting.
+
 CI never sets the flag. Run it by hand after changing anything under
 `packages/probes/src`, because the fixtures only prove the parser still reads
 the reply shape the testnet answered on the day they were recorded.
+
+### The trace store
+
+`@x402-lens/store` is append-only: a stored attempt is never edited, and the API
+has no update or delete. The only statement that removes rows is the retention
+pass, which drops *whole traces* — every attempt of the oldest payments — rather
+than rewriting a record. Limits are configurable (defaults: 7 days, 1000 traces,
+8 MiB of diagnosis text) and run on each append.
+
+Every write is scanned for a Stellar secret seed first; a record that carries one
+is refused, and the refusal names the field and never the value.
+
+`journal_mode = WAL` is set explicitly at open, and `close()` checkpoints and
+releases the log, so a closed store is one file with no `-wal`/`-shm` sidecar
+left behind. The schema version lives in `PRAGMA user_version`.
+
+### What a `traceId` identifies
+
+`traceId` is `sha256(network, payer, payee, asset, amount, payloadDigest)`. The
+five parameter fields alone are not enough: two separate payments from the same
+payer to the same payee, in the same asset, for the same amount would collide
+and read as one payment with two attempts. The digest of the signed payload
+separates them, and the digest is stable across a settle retry because
+`@x402/core` re-sends the same payload object rather than re-signing it.
+
+When no payload is available the id falls back to the five fields, and
+`evidence.traceCorrelation` says `"parameters"` instead of `"payment"` — two
+distinct payments with identical parameters are then **not** distinguishable.
+That is the limit, stated rather than hidden; the digest itself is in
+`evidence.paymentDigest`.
 
 ## Where we differ from the spec
 

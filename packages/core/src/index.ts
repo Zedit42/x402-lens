@@ -54,3 +54,4 @@ export { resolveRetryable } from "./retryable.js";
 export type { RetryableInput } from "./retryable.js";
 export { effectiveSettlement, hashOf } from "./settlement.js";
 export { diagnose } from "./diagnose.js";
+export type { StoredAttempt, Trace, TraceStore } from "./store.js";

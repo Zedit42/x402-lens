@@ -682,3 +682,60 @@ missing → payer balance below the amount → payee trustline missing.
 payee's own finding is kept beside it in `evidence.payeeAccount` and
 `evidence.payeeTrustlineExists` rather than dropped, so a diagnosis of "both
 sides" shows both.
+
+## 24. The store is append-only, and retention is a different operation
+
+`@x402-lens/store` writes rows and never edits them. `packages/store/src` has no
+`UPDATE` and no `DELETE` outside one statement, and that one drops a **whole
+trace** (`DELETE FROM attempts WHERE trace_id = ?`) — every attempt of the oldest
+payments, so a trace that survives is always complete.
+
+Those are different things and it is worth being exact about it: an edit would
+change what an attempt said, whereas a retention drop only forgets that a
+payment was ever seen. A store that is append-only *and* bounded therefore has
+exactly one destructive operation, and this is it. Three limits apply, all
+configurable, defaults 7 days / 1000 traces / 8 MiB of diagnosis text, applied
+oldest-first on each append.
+
+`journal_mode = WAL` is set explicitly at open (`sqlite.ts`), which means a
+`-wal` and `-shm` sidecar exist while the store is open; `close()` checkpoints
+with `wal_checkpoint(TRUNCATE)` and releases the handle, so a closed store is one
+file. Sidecar cleanup is asserted from the directory listing in
+`packages/store/test/sidecar.test.ts` rather than assumed — an orphaned sidecar
+is the kind of thing that gets noticed months later.
+
+The schema version lives in `PRAGMA user_version` (currently 1). Migrations are
+forward-only and additive: a later build raises `SCHEMA_VERSION` and adds one
+numbered step per version inside a transaction, so an older file is brought
+forward one step at a time, and a file newer than the build is refused rather
+than misread. There is no down-migration — the rows are a record, and a record is
+not rewritten.
+
+**Driver choice.** `better-sqlite3` 13.2.0, pinned, as BUILD_SPEC.md:57 names.
+It ships prebuilt binaries for eight platforms including `linux-x64`, so CI needs
+no compiler; the local clean install built with `node-gyp` and the CI workflow
+asserts the module loads before the test step runs. `node:sqlite` was measured as
+an alternative (it works on node 22.22.2, 3.51.3, and also cleans up its sidecars
+on `close()`) and rejected: it is experimental, prints an `ExperimentalWarning`
+on every open, and would have been a deviation from the spec for no gain.
+
+## 25. Two payments with the same parameters were colliding on one `traceId`
+
+Deriving the id from network, payer, payee, asset and amount alone is not
+injective over payments: two separate payments with those five fields equal
+produced the same id and therefore read as one payment with two attempts — a
+retry group that was never a group. The explorer and the store both key on this
+id, so the mistake would have shown up as merged payment histories.
+
+The digest of the signed payload is now part of the key (§21). The digest is
+stable across a retry because `@x402/core` re-sends the same payload object
+(`dist/cjs/server/index.js:1967,2116,2127`) instead of re-signing, and different
+between two payments because the envelope carries a random authorization nonce
+(`@stellar/stellar-sdk` `lib/esm/base/auth.js:151-152`).
+
+When no payload is available the five-field fallback remains, and it is reported
+rather than silent: `evidence.traceCorrelation` is `"parameters"` then and
+`"payment"` otherwise, and `evidence.paymentDigest` is the digest itself. The
+residual limit — two distinct payments with identical parameters and no payload
+cannot be told apart — is stated in the README as well, because a caller who
+never sends a payload gets the weaker identity and ought to know it.

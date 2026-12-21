@@ -22,6 +22,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: Native module is usable
+        run: |
+          # better-sqlite3 ships a prebuilt binary for linux-x64 in its
+          # prebuilds/ directory (13.2.0 ships eight platforms). This asserts the
+          # binary actually loads on the CI image, so a store that cannot open a
+          # database fails here rather than at the first tool call.
+          node -e "const D=require('better-sqlite3');const d=new D(':memory:');console.log('better-sqlite3 ok, sqlite', d.prepare('select sqlite_version() v').get().v)"
+
       - name: Secret scan
         run: pnpm secret-scan
 

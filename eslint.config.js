@@ -115,6 +115,43 @@ export default tseslint.config(
     },
   },
   {
+    // The store writes to disk and nothing else: no network, no signing.
+    files: ["packages/store/src/**/*.ts", "packages/store/test/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            { name: "node:http", message: "packages/store must not do network I/O." },
+            { name: "node:https", message: "packages/store must not do network I/O." },
+            { name: "node:net", message: "packages/store must not do network I/O." },
+            { name: "undici", message: "packages/store must not do network I/O." },
+            { name: "axios", message: "packages/store must not do network I/O." },
+            { name: "node-fetch", message: "packages/store must not do network I/O." },
+            {
+              name: "@x402/stellar",
+              message: "packages/store must not import the x402 client: it signs.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message: "packages/store must not import the Stellar SDK: Keypair signs.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@x402/*"],
+              message: "packages/store must not import the x402 runtime.",
+            },
+            {
+              group: ["@stellar/*"],
+              message: "packages/store must not import Stellar signing primitives.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     languageOptions: {
       parserOptions: {
         projectService: true,
