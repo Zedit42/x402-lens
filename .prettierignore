@@ -2,3 +2,5 @@ pnpm-lock.yaml
 dist/
 coverage/
 node_modules/
+docs/
+README.md
