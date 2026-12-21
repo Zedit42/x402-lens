@@ -438,6 +438,38 @@ describe("rule 5 — simulation failure, disambiguated by probes only", () => {
     expect(d.evidence.accountRole).toBe("payee");
   });
 
+  it("simulation_failed + payer and payee both without a trustline → cause names the payer, evidence carries both", async () => {
+    const d = await diagnose(
+      exchange({
+        facilitator: verify({ invalidReason: "invalid_exact_stellar_payload_simulation_failed" }),
+        probeResults: probes({
+          payer: account({ trustlineExists: false }),
+          payee: account({ trustlineExists: false }),
+        }),
+      }),
+    );
+    expect(d.cause).toBe("no_trustline");
+    // The transfer is blocked at the sender: pointing the agent at the payee
+    // would be the wrong account.
+    expect(d.evidence.account).toBe(PAYER);
+    expect(d.evidence.accountRole).toBe("payer");
+    // The payee's own finding is still visible, not dropped.
+    expect(d.evidence.payeeAccount).toBe(PAYEE);
+    expect(d.evidence.payeeTrustlineExists).toBe(false);
+  });
+
+  it("simulation_failed + payer has a trustline, payee does not → cause names the payee", async () => {
+    const d = await diagnose(
+      exchange({
+        facilitator: verify({ invalidReason: "invalid_exact_stellar_payload_simulation_failed" }),
+        probeResults: probes({ payee: account({ trustlineExists: false }) }),
+      }),
+    );
+    expect(d.cause).toBe("no_trustline");
+    expect(d.evidence.accountRole).toBe("payee");
+    expect(d.evidence.payeeTrustlineExists).toBe(false);
+  });
+
   it("simulation_failed + healthy probes → unknown, not a made-up cause", async () => {
     const d = await diagnose(
       exchange({

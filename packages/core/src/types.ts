@@ -138,6 +138,18 @@ export interface Evidence {
   account: string | null;
   /** Whether `account` is the payer or the payee of the attempted transfer. */
   accountRole: AccountRole | null;
+  /**
+   * The payee account the 402 named, when a payee probe returned a snapshot.
+   *
+   * `account`/`accountRole` name the one account the cause points at. When both
+   * sides of a transfer are missing a trustline the cause points at the payer —
+   * the transfer is blocked at the sender, so sending the agent to the payee
+   * would be the wrong address — and this pair keeps the payee's own finding
+   * visible in the same evidence object rather than dropping it.
+   */
+  payeeAccount: string | null;
+  /** Whether the payee holds a trustline for the requested asset, when probed. */
+  payeeTrustlineExists: boolean | null;
   /** Whether a payment response header arrived at all, in either v1 or v2 naming. */
   paymentResponseHeaderPresent: boolean;
   /** Which header name arrived, so a v1/v2 mix-up is visible in the trace. */

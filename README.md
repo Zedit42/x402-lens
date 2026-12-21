@@ -3,18 +3,35 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: steps 1, 2 and 3 of the build order are done** — repository skeleton,
-CI, the `Diagnosis` contract, the declarative cause ruleset, and the read-only
-ledger probe layer. See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the
-reconciliation with `@x402/stellar` 2.34.0.
+**Status: steps 1 through 4 of the build order are done** — repository skeleton,
+CI, the `Diagnosis` contract, the declarative cause ruleset, the read-only ledger
+probe layer, and the MCP server. See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md)
+for the reconciliation with `@x402/stellar` 2.34.0.
 
 ## Layout
 
 ```
 packages/core/     diagnosis engine, types. No I/O, no server, no SDK.
 packages/probes/   read-only Soroban RPC reads: account, trustline, balance
+packages/mcp/      three MCP tools. Never signs, never holds a key.
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 ```
+
+### The MCP tools
+
+| tool | what it does |
+| --- | --- |
+| `x402_diagnose` | Diagnose an exchange that already happened, from a captured request and response. |
+| `x402_submit` | Forward a payload signed **outside** the lens to a facilitator, then diagnose the reply. |
+| `x402_trace` | Every settlement attempt filed under one `traceId`, oldest first. |
+
+There is no `x402_pay`: §11's version is not implementable without signing, and
+§3 forbids signing (deviation 1 below).
+
+Every tool returns a `Diagnosis` as **structured content**, validated against a
+schema bound to core's `Diagnosis` type at compile time. A Stellar secret seed in
+any tool input is refused before anything else happens, with a message that names
+the field and never the value.
 
 `packages/core` never performs I/O: it declares a `LedgerProbes` interface and
 the caller injects an implementation. `packages/probes` is that implementation,

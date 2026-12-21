@@ -82,6 +82,9 @@ function buildEvidence(
     network: requirements?.network ?? reply?.network ?? null,
     account: null,
     accountRole: null,
+    payeeAccount: requirements?.payTo ?? null,
+    payeeTrustlineExists:
+      (probes?.payee ?? null) === null ? null : (probes?.payee?.trustlineExists ?? null),
     paymentResponseHeaderPresent: exchange.http?.paymentResponseHeaderPresent ?? false,
     paymentResponseHeaderName: exchange.http?.paymentResponseHeaderName ?? null,
     facilitatorStatus: reply?.httpStatus ?? null,
@@ -434,11 +437,13 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
     const payeeSnapshot = probes?.payee ?? null;
     const payeeMissingTrustline = payeeSnapshot !== null && payeeSnapshot.trustlineExists === false;
     const payerCause = causeFromProbes(payerSnapshot, requirements?.amount ?? null);
-    const derived: Cause | null = payeeMissingTrustline
-      ? "no_trustline"
-      : payerCause !== null
-        ? payerCause
-        : null;
+    // Payer-side findings win. When the payer is already the reason the
+    // transfer cannot go through, naming the payee instead would send the agent
+    // to the wrong account: nothing the payee does unblocks a payer that has no
+    // trustline of its own. The payee's own finding is not lost — it stays in
+    // evidence.payeeTrustlineExists and evidence.payeeAccount.
+    const derived: Cause | null =
+      payerCause !== null ? payerCause : payeeMissingTrustline ? "no_trustline" : null;
     if (derived === null) {
       draft = {
         stage: "verify",
@@ -458,7 +463,7 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
         values,
         overrideCondition: null,
       };
-      if (payeeMissingTrustline) {
+      if (payerCause === null && payeeMissingTrustline) {
         evidence.account = requirements?.payTo ?? null;
         evidence.accountRole = "payee";
         evidence.trustlineExists = false;

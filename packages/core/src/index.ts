@@ -30,6 +30,13 @@ export { SPEND_CONTROLS_PREFIX, isSpendControlsRejection } from "./client-errors
 export { isConditionShaped, conditionShapeViolations } from "./condition.js";
 export { compareStroops, isStroopString } from "./stroops.js";
 export {
+  containsStellarSecretSeed,
+  crc16xmodem,
+  findSeedPaths,
+  isStellarSecretSeed,
+} from "./strkey.js";
+export type { SeedFinding } from "./strkey.js";
+export {
   CAUSE_TABLE,
   CODE_TO_CAUSE,
   LEDGER_SUCCESS_OVERRIDE_CONDITION,

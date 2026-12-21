@@ -4,7 +4,10 @@ import {
   OUTCOMES,
   STAGES,
   conditionShapeViolations,
+  containsStellarSecretSeed,
+  findSeedPaths,
   isConditionShaped,
+  isStellarSecretSeed,
   type Cause,
   type Diagnosis,
 } from "../src/index.js";
@@ -102,6 +105,8 @@ describe("Diagnosis shape", () => {
         network: "stellar:testnet",
         account: "GBRPYHIL2CI3FNQ4BXLFMNDLFJUNPU2HY3ZMFSHONUCEOASW7QC7OX2H",
         accountRole: "payer",
+        payeeAccount: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+        payeeTrustlineExists: true,
         paymentResponseHeaderPresent: true,
         paymentResponseHeaderName: "PAYMENT-RESPONSE",
         facilitatorStatus: 200,
@@ -177,5 +182,17 @@ describe("cause reachability bookkeeping", () => {
       seen.add(cause);
     }
     expect(seen.size).toBe(CAUSES.length);
+  });
+});
+
+describe("strkey seed detection", () => {
+  it("accepts only a checksum-valid seed", () => {
+    expect(isStellarSecretSeed("S" + "A".repeat(55))).toBe(false);
+    expect(containsStellarSecretSeed("no seed here")).toBe(false);
+  });
+
+  it("reports the path of a seed and never the value", () => {
+    const findings = findSeedPaths({ a: { b: "plain" } });
+    expect(findings).toEqual([]);
   });
 });

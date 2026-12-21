@@ -556,3 +556,94 @@ Caching is per `account + asset contract + network`, with a 5 s TTL and an
 injectable clock so expiry is testable. Timeouts are real cancellations: an
 `AbortController` is aborted at 3 s and the fetch is torn down, rather than a
 promise race that leaves the socket open.
+
+## 19. `packages/mcp` cannot sign, and the lint rule says so
+
+`x402_submit` forwards a payload that was signed outside the lens
+(§6). The boundary is enforced, not merely documented: an eslint
+`no-restricted-imports` block over `packages/mcp` refuses `@x402/stellar`
+(which is a signing client), `@x402/stellar/exact/*`, `@x402/core`,
+`@stellar/stellar-sdk` and `@stellar/stellar-base` (`Keypair` is a signing
+primitive), and refuses the signing entry points of `node:crypto`
+(`createSign`, `createHmac`, `createPrivateKey`, `createVerify`). Hashing and
+id generation stay allowed, which is why the rule names imports rather than the
+module.
+
+Proven with the same method used for §15: a restricted import added to
+`packages/mcp/src/index.ts` makes `pnpm lint` fail, and removing it makes the
+suite pass again.
+
+`grep -rnE "Keypair|fromSecret|\.sign\(|signAuthEntr|sendTransaction|submitTransaction" packages/mcp/src`
+returns nothing: the package has no signing path at all, not even a dead one.
+
+## 20. A Stellar secret seed is refused at the tool boundary
+
+`BUILD_SPEC.md` §13 requires that a supplied secret be refused. All three tools
+scan their whole input for a 56-character `S…` strkey with a valid CRC16 before
+doing anything else, and refuse the call when one is present.
+
+The rule is one implementation: `packages/core/src/strkey.ts`
+(`isStellarSecretSeed`, `containsStellarSecretSeed`, `findSeedPaths`), imported
+by both `scripts/secret-scan.mjs` (the commit-time scanner) and
+`packages/mcp/src/tools.ts` (the runtime boundary). There is no second copy to
+drift.
+
+The refusal names **the field** (`clientException.message`) and never the value:
+the seed is not copied into the error message, the diagnosis, the trace or any
+log line. Tests assert that the whole serialised result contains no substring of
+the seed, and that a refused `x402_submit` makes no facilitator call and writes
+nothing to the trace store.
+
+## 21. `traceId` is derived, not generated
+
+A logical payment can produce several settlement attempts: `@x402/core` 2.34.0
+retries settle once and the facilitator reconciles against the hash (§3). All of
+them must file under one `traceId`, so the id is a function of the payment, not
+of the attempt:
+
+```
+traceId = "x402:" + sha256(network ␀ payer ␀ payee ␀ asset ␀ amount)[0..32]
+```
+
+The five fields are the ones the 402 fixes. Deliberately excluded are the
+payload, the nonce and the transaction hash: each of them differs between
+attempts of the *same* payment, so including any would split one payment across
+several traces. A random UUID could not do this at all — nothing in it links a
+retry to the first attempt.
+
+A caller may pass its own `traceId`, which is how an attempt observed elsewhere
+joins an existing trace; that value is kept unchanged.
+
+## 22. Results are structured content, and the schema is bound to the type
+
+Every tool declares an `outputSchema` and returns `structuredContent`.
+`@modelcontextprotocol/sdk` 1.32.3 validates the result against that schema and
+rejects a handler that returns none (`dist/esm/server/mcp.js:250-260`), so the
+schema is enforced by the SDK rather than by convention.
+
+The schema is not a hand copy of `Diagnosis`: `packages/mcp/src/schema.ts` ends
+with `Equals<z.infer<typeof diagnosisSchema>, Diagnosis>` assertions for the
+diagnosis and for each literal field, so a change in core that the schema does
+not follow fails `pnpm typecheck`. The enums are built from core's frozen
+`STAGES`/`OUTCOMES`/`CAUSES` tuples, so a member added in core appears in the
+schema without an edit here.
+
+The one `JSON.stringify` in the package builds a facilitator **request body**
+(`facilitator.ts`), never a diagnosis: no code path turns a `Diagnosis` into a
+string. Text content accompanies the structured content and is never the only
+carrier.
+
+## 23. Payee trustline findings no longer outrank payer findings
+
+An earlier revision of rule 5 checked the payee first: a payee without a
+trustline produced `no_trustline` with `accountRole: "payee"` even when the payer
+had no trustline either. That is the wrong account to name. Nothing the payee
+does unblocks a transfer whose sender cannot hold the asset, and an agent sent to
+the payee would fix the wrong side.
+
+The order is now: payer account missing → payer unfunded → payer trustline
+missing → payer balance below the amount → payee trustline missing.
+`evidence.account`/`accountRole` name the account the cause points at, and the
+payee's own finding is kept beside it in `evidence.payeeAccount` and
+`evidence.payeeTrustlineExists` rather than dropped, so a diagnosis of "both
+sides" shows both.

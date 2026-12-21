@@ -56,6 +56,65 @@ export default tseslint.config(
     },
   },
   {
+    // The MCP surface forwards payloads that were signed elsewhere. It must not
+    // be able to sign anything itself, so every signing path is refused: the
+    // x402 runtime, the Stellar SDK's Keypair, and node's signing primitives.
+    files: ["packages/mcp/src/**/*.ts", "packages/mcp/test/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@x402/stellar",
+              message:
+                "packages/mcp must not import the x402 client: it signs. Forward the payload.",
+            },
+            {
+              name: "@x402/stellar/exact/client",
+              message: "packages/mcp must not import the x402 client: it signs.",
+            },
+            {
+              name: "@x402/stellar/exact/facilitator",
+              message: "packages/mcp must not import a facilitator package.",
+            },
+            {
+              name: "@x402/core",
+              message: "packages/mcp must not import the x402 runtime.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message:
+                "packages/mcp must not import the Stellar SDK: Keypair is a signing primitive.",
+            },
+            {
+              name: "@stellar/stellar-base",
+              message: "packages/mcp must not import Stellar signing primitives.",
+            },
+            {
+              name: "node:crypto",
+              importNames: ["createSign", "createHmac", "createPrivateKey", "createVerify"],
+              message:
+                "packages/mcp may hash and generate ids, but must not reach a signing primitive.",
+            },
+            {
+              name: "crypto",
+              importNames: ["createSign", "createHmac", "createPrivateKey", "createVerify"],
+              message:
+                "packages/mcp may hash and generate ids, but must not reach a signing primitive.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["@x402/stellar/*", "@stellar/*"],
+              message: "packages/mcp must not import a signing package.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     languageOptions: {
       parserOptions: {
         projectService: true,

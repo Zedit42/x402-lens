@@ -223,6 +223,27 @@ describe("cache", () => {
     expect(transport.counts).toEqual({ getLedgerEntries: 2, simulateTransaction: 2 });
   });
 
+  it("holds at 4.9s and refetches at 5.1s on a fake clock, with no real waiting", async () => {
+    let clock = 1_000_000;
+    const transport = fixtureTransport();
+    const reader = readerFor(transport, { cacheTtlMs: 5000, now: () => clock });
+    const input = { account: TARGET, asset: ASSET, network: "stellar:testnet" };
+
+    await reader.readAccount(input);
+    expect(transport.counts).toEqual({ getLedgerEntries: 1, simulateTransaction: 1 });
+
+    // 4.9s: still inside the TTL, so the cached snapshot answers.
+    clock += 4900;
+    await reader.readAccount(input);
+    expect(transport.counts).toEqual({ getLedgerEntries: 1, simulateTransaction: 1 });
+
+    // 5.1s past the entry's creation: one more full round trip.
+    clock = 1_000_000 + 5100;
+    await reader.readAccount(input);
+    expect(transport.counts).toEqual({ getLedgerEntries: 2, simulateTransaction: 2 });
+    expect(transport.unexpected).toEqual([]);
+  });
+
   it("the key is account + asset + network, so a different asset contract misses", async () => {
     const transport = fixtureTransport();
     const reader = readerFor(transport, { cacheTtlMs: 5000, now: () => 1000 });
