@@ -1,0 +1,33 @@
+{
+  "name": "x402-lens",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Read-only diagnostic layer for x402 payments on Stellar",
+  "license": "MIT",
+  "packageManager": "pnpm@10.13.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "secret-scan": "node scripts/secret-scan.mjs",
+    "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm secret-scan"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "@types/node": "^22.20.8",
+    "@x402/core": "2.34.0",
+    "@x402/stellar": "2.34.0",
+    "eslint": "^9.39.1",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.4",
+    "vitest": "^4.1.12",
+    "zod": "^4.1.13"
+  },
+  "type": "module"
+}
