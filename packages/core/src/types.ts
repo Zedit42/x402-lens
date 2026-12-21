@@ -31,11 +31,18 @@ export type Stage = (typeof STAGES)[number];
 /**
  * Three outcomes, not two.
  *
- * `pending` covers the case where a transaction hash exists but the ledger has
- * not settled on a final state yet. It is never safe to collapse `pending` into
- * `failed`: doing so invites a second payment for one debt.
+ * `settlement_pending` covers the case where a transaction hash exists but the
+ * ledger has not settled on a final state yet. It is never safe to collapse it
+ * into `failed`: doing so invites a second payment for one debt.
+ *
+ * The literal is named after the state BUILD_SPEC.md:179 describes ("Success,
+ * failure, and `settlement_pending` where `errorReason` is set **and** a
+ * transaction hash is present"), which is also the Cause member's name. The
+ * type sketch at BUILD_SPEC.md:79 spells the same third state `pending`; the
+ * prose name is the one used here so that one state has one name. See
+ * docs/SDK_NOTES.md 10.
  */
-export const OUTCOMES = ["ok", "failed", "pending"] as const;
+export const OUTCOMES = ["ok", "failed", "settlement_pending"] as const;
 
 /** The outcome of a payment attempt. */
 export type Outcome = (typeof OUTCOMES)[number];
@@ -43,11 +50,26 @@ export type Outcome = (typeof OUTCOMES)[number];
 /**
  * Every reason a payment can fail, as a closed set.
  *
+ * The fifteen members are BUILD_SPEC.md 5's list, verbatim and in the spec's
+ * order, and nothing else: the contract this package publishes is the spec's
+ * closed set, so a consumer never sees a cause the spec does not name.
+ *
+ * Two situations the spec does not name are represented structurally instead
+ * (docs/SDK_NOTES.md 7):
+ *
+ *  - a payment that succeeded has `outcome: "ok"` and `cause: null`;
+ *  - a payment the ledger recorded as successful while the facilitator reported
+ *    failure has `outcome: "ok"`, `cause: null` and
+ *    `evidence.facilitatorContradictedLedger: true`.
+ *
+ * That second one is a reconciliation result, not a reason to fail, so it does
+ * not belong in a set of failure reasons.
+ *
  * `unknown` is the escape hatch for facilitator codes this tool does not
  * recognise. An unrecognised code never guesses a more specific cause; the raw
  * string stays in Evidence.facilitatorReason for comparison.
  */
-export const CAUSES = [
+const CAUSE_LIST = [
   "account_not_found",
   "account_unfunded",
   "no_trustline",
@@ -64,6 +86,9 @@ export const CAUSES = [
   "settlement_pending",
   "unknown",
 ] as const;
+
+/** The closed cause set: BUILD_SPEC.md 5's fifteen, verbatim and in order. */
+export const CAUSES = CAUSE_LIST;
 
 /** A single cause from the closed set above. */
 export type Cause = (typeof CAUSES)[number];
@@ -122,6 +147,16 @@ export interface Evidence {
   /** The facilitator's own reason string, verbatim. For comparison only. */
   facilitatorReason: string | null;
   /**
+   * True when the ledger recorded the payment as successful while the
+   * facilitator reported failure.
+   *
+   * A reconciliation result rather than a failure reason, which is why it is a
+   * field here and not a member of the closed Cause set. When it is true the
+   * diagnosis carries `outcome: "ok"` and `cause: null`: the payment happened
+   * and nothing further is owed.
+   */
+  facilitatorContradictedLedger: boolean;
+  /**
    * Extra fields the facilitator attached, such as `retryable` and `rpcStatus`.
    *
    * The Stellar facilitator sets `extra.retryable` when Soroban RPC answers
@@ -165,14 +200,33 @@ export interface Diagnosis {
   stage: Stage;
   /** Outcome at the time of diagnosis. */
   outcome: Outcome;
-  /** Why it failed, from the closed set. `unknown` when we cannot tell. */
-  cause: Cause;
   /**
-   * Whether submitting a new payment attempt with the same payload is safe.
+   * Why it failed, from the closed set. `unknown` when we cannot tell.
    *
-   * True only when the previous attempt cannot have moved money, or when the
-   * ledger has confirmed the previous attempt failed. False while a broadcast
-   * hash is unresolved, because a retry there risks paying twice.
+   * Null when `outcome` is `ok`: there is no failure reason for a payment that
+   * went through. The closed set stays exactly the spec's fifteen members, so
+   * no synthetic member is invented to fill this field on the happy path.
+   */
+  cause: Cause | null;
+  /**
+   * Whether issuing a NEW payment attempt — a new payload, a new signature —
+   * carries no double-payment risk and could plausibly succeed.
+   *
+   * Two things must hold for this to be true:
+   *
+   *  1. **The previous attempt cannot still move money.** A broadcast hash the
+   *     ledger has not resolved makes this false, whatever the facilitator
+   *     said, because a second payment would then sit next to one that may
+   *     already have settled.
+   *  2. **What failed can differ on the next attempt.** A transient condition
+   *     (an unresolved settlement, an unreachable facilitator, an authorization
+   *     entry whose ledger bound has passed and will be re-signed) qualifies.
+   *     A fact about the accounts that a retry cannot change — no trustline,
+   *     an empty balance, a wrong asset, a wrong network — does not.
+   *
+   * `retryable` answers the new-attempt question only. Resubmitting the SAME
+   * signed payload is a different operation with different risks, and it is not
+   * what this boolean describes.
    */
   retryable: boolean;
   /**
@@ -228,11 +282,18 @@ export interface TransactionSnapshot {
 }
 
 /**
- * A client-side exception as thrown before signing.
+ * A client-side exception, as thrown by the official client.
  *
- * The official client throws `TrustlineMissingError` or `InsufficientBalanceError`
- * during simulation, before any request reaches the facilitator. We accept the
- * exception object itself (structurally) so a caller can hand it over unchanged.
+ * The client calls `handleSimulationResult` twice: once after
+ * `AssembledTransaction.build` and once after `signAuthEntries`
+ * (`@x402/stellar` 2.34.0, exact/client/index.js lines 305 and 320). So a
+ * `TrustlineMissingError` or `InsufficientBalanceError` can be thrown with a
+ * signed authorization entry already produced. Neither throw reaches the
+ * facilitator, so nothing was broadcast — but "client exception" must never be
+ * read as "nothing was signed". This tool makes no such claim anywhere.
+ *
+ * We accept the exception object itself (structurally) so a caller can hand it
+ * over unchanged.
  */
 export interface ClientExceptionInput {
   /** Discriminator. */
@@ -294,6 +355,8 @@ export interface HttpExchangeInput {
 export interface RequirementsInput {
   /** Amount in stroops, integer string. */
   amount: string;
+  /** Asset code when the 402 published one, e.g. `USDC`. Absent otherwise. */
+  assetCode?: string | null;
   /** SEP-41 contract address. */
   asset: string;
   /** Recipient account. */
@@ -302,6 +365,39 @@ export interface RequirementsInput {
   network: string;
   /** Payer account, when known. */
   payer: string | null;
+}
+
+/**
+ * The time bounds used to interpret a transaction the ledger does not report.
+ *
+ * A hash that is absent from the ledger means one of two very different things:
+ * the transaction has expired and is gone, or the RPC endpoint cannot see back
+ * far enough to know. Only the first lets us call it failed; the second is a
+ * pending settlement we are blind to.
+ */
+export interface SettlementWindowInput {
+  /** Earliest ledger the signed authorization could have been used at. */
+  firstValidLedger: number | null;
+  /** Latest ledger the signed authorization stays valid for, when known. */
+  lastValidLedger: number | null;
+  /** Ledger sequence at the time of the diagnosis. */
+  currentLedger: number | null;
+  /** How many ledgers back the RPC endpoint answers for. */
+  rpcRetentionLedgers: number | null;
+}
+
+/** Outputs of the ledger probes, supplied by the caller when already run. */
+export interface ProbeResults {
+  /** What the account read returned for the payer. */
+  payer: AccountSnapshot | null;
+  /** What the account read returned for the payee, when it was read. */
+  payee: AccountSnapshot | null;
+  /** What the transaction read returned for a broadcast hash. */
+  transaction: TransactionSnapshot | null;
+  /** The simulation error string, when a simulation probe produced one. */
+  simulationError: string | null;
+  /** ISO 8601 timestamp of the reads above. */
+  probesRunAt: string | null;
 }
 
 /** Everything diagnose() is allowed to see about one attempt. */
@@ -320,6 +416,14 @@ export interface Exchange {
   facilitator: FacilitatorReplyInput | null;
   /** Ledger probes. Absent for the happy path, which must never call them. */
   probes: LedgerProbes | null;
+  /** Why the facilitator call itself failed, when it never answered. */
+  facilitatorTransportError: string | null;
+  /** What the hash resolution rules need to decide `not_found`. */
+  settlementWindow: SettlementWindowInput | null;
   /** ISO 8601 timestamp the exchange was captured at. */
   capturedAt: string;
+  /** Probe outputs, when the caller already ran them. */
+  probeResults?: ProbeResults | null;
+  /** A settlement resolution the caller already computed, when it has one. */
+  resolution?: SettlementResolution | null;
 }

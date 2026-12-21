@@ -3,8 +3,9 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: step 1 of the build order is done** — repository skeleton, CI, and the
-`Diagnosis` contract with its tests. No network yet. See
+**Status: steps 1 and 2 of the build order are done** — repository skeleton, CI,
+the `Diagnosis` contract, and the declarative cause ruleset with its fixtures.
+Still no network: probes are injected. See
 [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
 `@x402/stellar` 2.34.0.
 
@@ -17,15 +18,44 @@ docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 
 ## Where we differ from the spec
 
-`BUILD_SPEC.md` §11 names a tool `x402_pay` that would attempt a payment through
-the lens. §3 forbids signing, submitting, and holding a key — "not even on
-testnet". The SDK has no path that builds a payment payload without a signer, so
-the two sections cannot both hold.
+**Read-only, restated precisely.** The lens never signs and never broadcasts to
+Stellar. `x402_submit` forwards a payload the caller already signed, and that can
+settle a real payment — so "never submits" as §3 phrases it is not accurate
+about this tool. What is accurate is the sentence above, and it is the one used
+in the tool description, the README and the spec notes.
 
-§3 is the section the spec marks non-negotiable, so the lens never signs. The
-MCP surface will expose `x402_submit`, taking a payload signed outside the lens.
-This trade-off is recorded in `docs/SDK_NOTES.md` §6 and will be repeated in the
-README's "not done" section before submission.
+1. **`x402_pay` is `x402_submit`.** §11 names a tool that would attempt a
+   payment through the lens; §3 forbids signing. The SDK has no path that builds
+   a payload without a signer, so the tool forwards a payload signed outside the
+   lens and diagnoses the reply. It never retries automatically: a resubmission
+   is the caller's decision, made with the `Diagnosis` in hand.
+   `docs/SDK_NOTES.md` §6.
+2. **`retryable` describes a new payment only — deliberate deviation from
+   `BUILD_SPEC.md:133`.** The spec says `settlement_pending` is retryable
+   ("Wait and re-check"). This tool reports `outcome: "settlement_pending",
+   retryable: false`, because while a broadcast hash is unresolved a *new*
+   payment risks paying twice. The instruction the spec wants is kept, in the
+   `condition` sentence ("…the outcome is unknown until that hash resolves")
+   and in the distinct `settlement_pending` outcome the explorer renders.
+   `docs/SDK_NOTES.md` §8.
+3. **The third outcome is `settlement_pending`, not `pending`.** `BUILD_SPEC.md`
+   uses both spellings (`:79` the type sketch, `:179` the prose). One state, one
+   name. `docs/SDK_NOTES.md` §10.
+4. **Successes carry `cause: null`.** The closed `Cause` set is exactly the
+   spec's fifteen; there is no `none` member and no
+   `settled_but_reported_failed` member. A payment that went through has
+   `outcome: "ok"` and `cause: null`; a payment the ledger recorded as
+   successful while the facilitator reported failure has
+   `evidence.facilitatorContradictedLedger: true`, the raw code in
+   `evidence.facilitatorReason`, and a condition sentence to match.
+   `docs/SDK_NOTES.md` §7.
+5. **`settle_exact_stellar_transaction_submission_retryable` maps to
+   `facilitator_unreachable`.** The spec's closed set has no member for Soroban
+   RPC `TRY_AGAIN_LATER`. The mapping is our choice, recorded in
+   `docs/SDK_NOTES.md` §11; the raw code stays in the evidence.
+
+Each of these is repeated in the "not done / known gaps" section before
+submission, as §15 asks.
 
 ## Commands
 

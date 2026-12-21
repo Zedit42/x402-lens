@@ -22,6 +22,26 @@ export type {
   FacilitatorReplyInput,
   HttpExchangeInput,
   RequirementsInput,
+  SettlementWindowInput,
+  ProbeResults,
   Exchange,
 } from "./types.js";
 export { isConditionShaped, conditionShapeViolations } from "./condition.js";
+export { compareStroops, isStroopString } from "./stroops.js";
+export {
+  CAUSE_TABLE,
+  CODE_TO_CAUSE,
+  LEDGER_SUCCESS_OVERRIDE_CONDITION,
+  PROBE_DEPENDENT_CODES,
+  SETTLED_CONDITION,
+  SPEC_RETRYABLE_CAUSES,
+  SUBMISSION_RETRYABLE_CAUSE,
+  SUBMISSION_RETRYABLE_CODE,
+  TABLE_RETRYABLE_CAUSES,
+  renderCondition,
+} from "./taxonomy.js";
+export type { CauseRule, ConditionValues } from "./taxonomy.js";
+export { resolveRetryable } from "./retryable.js";
+export type { RetryableInput } from "./retryable.js";
+export { effectiveSettlement, hashOf } from "./settlement.js";
+export { diagnose } from "./diagnose.js";

@@ -62,10 +62,21 @@ if (account) {
 }
 ```
 
-Called from `createPaymentPayload` at two points, before any facilitator request:
-once after `AssembledTransaction.build` (simulation) and once after
-`signAuthEntries`. So for these two failures **no request reaches the
-facilitator at all** — there is no reply to diagnose, only an exception.
+Called from `createPaymentPayload` at two points:
+
+```js
+const tx = await contract.AssembledTransaction.build({ ... });
+handleSimulationResult(tx.simulation, simulationContext);   // line 305
+await tx.signAuthEntries({ ... });                           // line 312
+await tx.simulate();                                         // line 319
+handleSimulationResult(tx.simulation, simulationContext);   // line 320
+```
+
+The first call is before signing. **The second is after `signAuthEntries`** — a
+signed authorization entry already exists by the time it can throw. Neither
+throw reaches the facilitator, so no transaction is broadcast and there is no
+reply to diagnose, only an exception. But a client exception is not proof that
+nothing was signed, and this repository never claims it is.
 
 Both classes carry `account` and `asset`; both extend `SimulationFailedError`,
 which carries the raw string as `cause`. Exported from the package root as
@@ -246,3 +257,127 @@ section the spec marks non-negotiable. The `x402_pay` name is not used.
 Testnet signing for `examples/broken` lives in a separate script outside `core`
 and `mcp`, so neither library imports a signer. This trade-off is recorded in
 the README under "Where we differ from the spec".
+
+---
+
+## 7. Two successes the spec's fifteen causes cannot name
+
+`BUILD_SPEC.md` §5 closes `Cause` at fifteen members and makes it non-nullable.
+Two situations the tool must report have no member there — and neither of them
+is a failure reason, so neither belongs in a set of failure reasons:
+
+- **The payment succeeded.** `outcome: "ok"`, `cause: null`. The closed set
+  stays exactly the spec's fifteen; no synthetic member is invented to fill the
+  field.
+- **The ledger recorded success while the facilitator reported failure.** This
+  is a reconciliation result, not a cause: `outcome: "ok"`, `cause: null`, and
+  `evidence.facilitatorContradictedLedger: true` with the raw code still in
+  `evidence.facilitatorReason`. The sentence that accompanies it lives in
+  `LEDGER_SUCCESS_OVERRIDE_CONDITION`, a constant rather than a cause-table row,
+  because the cause table has one row per member of the closed set.
+
+An earlier draft added `settled_but_reported_failed` and `none` to the union.
+Both are gone: the contract this package publishes is the spec's set, so an MCP
+consumer never sees a cause the spec does not name.
+
+## 8. `retryable` means "a new payment, not a resubmission" — a deliberate
+deviation from BUILD_SPEC.md:133
+
+The spec says, in the retryable bullets at `BUILD_SPEC.md:133`:
+
+> - `settlement_pending` is retryable. Wait and re-check.
+
+and repeats it in the taxonomy at `BUILD_SPEC.md:165`:
+
+> | `errorReason: settlement_pending`, hash present | `settlement_pending` | yes |
+
+**This repository reports `outcome: "settlement_pending"` with `retryable: false`
+instead. That is a deliberate deviation from the spec, not an oversight.**
+
+The reason: `retryable` is the field an agent branches on to decide "try again",
+and an agent that reads `true` while a broadcast hash is unresolved will issue a
+*new* payment next to one that may already have settled. That is the one
+unrecoverable mistake this tool exists to prevent. Two different operations were
+being described by one field:
+
+- resubmitting the **same signed payload**, which is what "wait and re-check"
+  means when a hash is in flight, and which the lens does not do at all
+  (`x402_submit` never retries automatically);
+- issuing a **new payment**, a new payload and a new signature, which is the
+  decision an agent is actually making when it reads a `Diagnosis`.
+
+`retryable` answers only the second question.
+
+**Where the spec's information is preserved instead.** The "wait and re-check"
+instruction is not dropped, it is moved to `condition`, which for this cause
+reads: *"The ledger has not yet settled a final state for transaction
+`{hash}`, so the outcome is unknown until that hash resolves."* The wait-and-
+check step is also visible as `outcome: "settlement_pending"`, which the explorer
+renders distinctly (`BUILD_SPEC.md:179`).
+
+**Enforced by construction, not by convention.** `resolveRetryable()` is the
+single place the value is decided; it takes the table's suggestion and can only
+lower it. Two invariants are asserted over the full input cross-product by
+`packages/core/test/invariants.test.ts`: a `settlement_pending` outcome implies
+`retryable === false`, and a present unresolved hash implies
+`retryable === false`.
+
+`settle_exact_stellar_transaction_submission_retryable` is the one place where
+the SDK hands back a transient refusal with `transaction: ""` — nothing is in
+flight — so `retryable` is read from `extra.retryable`, as the SDK sets it.
+
+## 9. `spend_cap_exceeded` has no signature in 2.34.0
+
+`grep -c spend` over the installed `@x402/stellar` is **0**, and the package
+exports exactly three error classes (`SimulationFailedError`,
+`TrustlineMissingError`, `InsufficientBalanceError`). Nothing in 2.34.0 can
+emit a spend-cap rejection. The cause stays in the closed set because the spec
+lists it, but no rule maps to it and a test asserts that. Spec §10 asks that
+every cause be reachable by a test; for this one the honest outcome is a test
+that records the absence.
+
+## 10. The third outcome is spelled `settlement_pending`, not `pending`
+
+`BUILD_SPEC.md:79` sketches the type as
+`export type Outcome = "ok" | "failed" | "pending";`. The prose at
+`BUILD_SPEC.md:179` names the same state differently:
+
+> **Three outcomes, not two.** Success, failure, and `settlement_pending` where
+> `errorReason` is set **and** a transaction hash is present.
+
+The code uses `settlement_pending`, so that one state has one name across
+`Outcome` and `Cause` and a consumer can compare `outcome` with `cause` without
+a translation table. Both literals come from the spec; only the shorter one is
+dropped. A test asserts `OUTCOMES` contains `settlement_pending` and does not
+contain `pending`.
+
+## 11. `submission_retryable` maps to `facilitator_unreachable` — our choice, not the spec's
+
+`settle_exact_stellar_transaction_submission_retryable` means Soroban RPC
+answered `TRY_AGAIN_LATER` (§4 above). `BUILD_SPEC.md` §5's closed set has **no
+member** for that: the nearest members are `facilitator_rejected` and
+`facilitator_unreachable`, and the spec's taxonomy row at `BUILD_SPEC.md:162`
+reads "Facilitator timed out or connection refused | `facilitator_unreachable` |
+yes".
+
+**The mapping in `CODE_TO_CAUSE` is ours, not the spec's and not the SDK's.**
+`facilitator_unreachable` was chosen because the submission was not accepted and
+did not become a fact about the accounts — the shape the spec calls retryable.
+It is the table's value, so rule 3 in `diagnose.ts` assigns no cause of its own;
+that rule only decides `retryable`, from the facilitator's `extra.retryable`
+flag, and only in the direction of the table (it can keep a true suggestion true
+or pull it down, never raise it).
+
+The raw string is never lost: `evidence.facilitatorReason` carries
+`settle_exact_stellar_transaction_submission_retryable` verbatim, and
+`evidence.facilitatorExtra` carries `rpcStatus` and `retryable`.
+
+## 12. `auth_entry_expired` has no signature in 2.34.0 either
+
+Same situation as `spend_cap_exceeded` (§9): the cause is in the spec's closed
+set and the taxonomy table calls it retryable (
+`BUILD_SPEC.md:160` — "Auth entry ledger bound already passed |
+`auth_entry_expired` | yes, after re-signing"), so it keeps its row and its
+`retryable: true`. Nothing in `@x402/stellar` 2.34.0 emits a reason string that
+maps to it, so no fixture can reach it. `packages/core/test/diagnose.test.ts`
+records that as an assertion rather than inventing a code.

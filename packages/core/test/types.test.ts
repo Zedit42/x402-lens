@@ -21,18 +21,45 @@ describe("stage set", () => {
 
 describe("outcome set", () => {
   it("declares three outcomes, not two", () => {
-    expect(OUTCOMES).toEqual(["ok", "failed", "pending"]);
+    expect(OUTCOMES).toEqual(["ok", "failed", "settlement_pending"]);
   });
 
-  it("keeps pending distinct from failed", () => {
-    expect(OUTCOMES).toContain("pending");
-    expect(OUTCOMES).not.toContain("pending_settlement");
+  it("names the third state the way BUILD_SPEC.md:179 does", () => {
+    // BUILD_SPEC.md:179 — "Success, failure, and `settlement_pending` where
+    // `errorReason` is set and a transaction hash is present". The type sketch
+    // at BUILD_SPEC.md:79 spells it `pending`; the prose name wins, so one
+    // state has one name across Outcome and Cause.
+    expect(OUTCOMES).toContain("settlement_pending");
+    expect(OUTCOMES).not.toContain("pending");
   });
 });
 
 describe("cause set", () => {
-  it("declares the fifteen causes from the spec", () => {
+  it("declares the fifteen causes from the spec, verbatim", () => {
     expect(CAUSES).toHaveLength(15);
+    expect(CAUSES).toEqual([
+      "account_not_found",
+      "account_unfunded",
+      "no_trustline",
+      "insufficient_balance",
+      "asset_mismatch",
+      "network_mismatch",
+      "amount_mismatch",
+      "auth_entry_expired",
+      "auth_entry_mismatch",
+      "spend_cap_exceeded",
+      "payment_response_missing",
+      "facilitator_rejected",
+      "facilitator_unreachable",
+      "settlement_pending",
+      "unknown",
+    ]);
+  });
+
+  it("adds no cause beyond the spec's fifteen", () => {
+    expect(CAUSES).toHaveLength(15);
+    expect(CAUSES).not.toContain("settled_but_reported_failed");
+    expect(CAUSES).not.toContain("none");
   });
 
   it("has no duplicate cause", () => {
@@ -56,7 +83,7 @@ describe("Diagnosis shape", () => {
     const pending: Diagnosis = {
       traceId: "t-1",
       stage: "confirm",
-      outcome: "pending",
+      outcome: "settlement_pending",
       cause: "settlement_pending",
       retryable: false,
       condition:
@@ -79,6 +106,7 @@ describe("Diagnosis shape", () => {
         paymentResponseHeaderName: "PAYMENT-RESPONSE",
         facilitatorStatus: 200,
         facilitatorReason: "settle_exact_stellar_transaction_failed",
+        facilitatorContradictedLedger: false,
         facilitatorExtra: { rpcStatus: "TRY_AGAIN_LATER", retryable: true },
         simulationError: null,
         probesRunAt: "2026-12-21T10:00:00.000Z",
@@ -94,7 +122,7 @@ describe("Diagnosis shape", () => {
       },
     };
 
-    expect(pending.outcome).toBe("pending");
+    expect(pending.outcome).toBe("settlement_pending");
     expect(pending.settlement.resolved).toBe(false);
     expect(pending.retryable).toBe(false);
   });
