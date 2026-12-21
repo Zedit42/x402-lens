@@ -17,6 +17,18 @@ importers:
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8
+      '@x402-lens/core':
+        specifier: workspace:*
+        version: link:packages/core
+      '@x402-lens/explorer':
+        specifier: workspace:*
+        version: link:packages/explorer
+      '@x402-lens/probes':
+        specifier: workspace:*
+        version: link:packages/probes
+      '@x402-lens/store':
+        specifier: workspace:*
+        version: link:packages/store
       '@x402/core':
         specifier: 2.34.0
         version: 2.34.0
