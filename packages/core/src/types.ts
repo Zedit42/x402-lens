@@ -48,6 +48,25 @@ export const OUTCOMES = ["ok", "failed", "settlement_pending"] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 /**
+ * How strongly a `traceId` identifies one payment rather than one set of
+ * payment parameters.
+ *
+ * `payment` means the id was derived from the payment's own signed payload, so
+ * two payments that share network, payer, payee, asset and amount still get
+ * different ids. `parameters` means no payload was available and the id was
+ * derived from the five parameter fields alone; two distinct payments with
+ * identical parameters are then indistinguishable (docs/SDK_NOTES.md 25).
+ *
+ * The mode is reported rather than inferred so a caller can see which of the
+ * two it is looking at: falling back silently would make a collision look like
+ * a retry.
+ */
+export const TRACE_CORRELATIONS = ["payment", "parameters"] as const;
+
+/** How strongly the traceId identifies one payment. */
+export type TraceCorrelation = (typeof TRACE_CORRELATIONS)[number];
+
+/**
  * Every reason a payment can fail, as a closed set.
  *
  * The fifteen members are BUILD_SPEC.md 5's list, verbatim and in the spec's
@@ -192,6 +211,17 @@ export interface Evidence {
   clientExceptionName: string | null;
   /** `error.message` of a client exception, verbatim, or null. */
   clientExceptionMessage: string | null;
+  /**
+   * SHA-256 of the signed payload this attempt carried, hex, or null.
+   *
+   * The payload itself is never kept: only this digest, which is what the
+   * `traceId` is derived from so that two payments with identical parameters
+   * cannot collide (docs/SDK_NOTES.md 21). It is also the fixed-length hash
+   * BUILD_SPEC.md:192 asks for in place of signature bytes.
+   */
+  paymentDigest: string | null;
+  /** Whether the traceId came from the payload or from the parameters alone. */
+  traceCorrelation: TraceCorrelation;
   /** ISO 8601 timestamp of the ledger reads that filled this evidence. */
   probesRunAt: string;
 }
@@ -448,4 +478,12 @@ export interface Exchange {
   probeResults?: ProbeResults | null;
   /** A settlement resolution the caller already computed, when it has one. */
   resolution?: SettlementResolution | null;
+  /**
+   * SHA-256 of the signed payload, hex, when the caller could compute one.
+   *
+   * Only the digest travels: the transaction envelope never enters this object.
+   * When it is present the `traceId` can distinguish two payments that share
+   * parameters, and `evidence.traceCorrelation` says so.
+   */
+  paymentDigest?: string | null;
 }

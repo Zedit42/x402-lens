@@ -5,11 +5,12 @@
  * server, no store and no UI present.
  */
 
-export { STAGES, OUTCOMES, CAUSES } from "./types.js";
+export { STAGES, OUTCOMES, CAUSES, TRACE_CORRELATIONS } from "./types.js";
 export type {
   Stage,
   Outcome,
   Cause,
+  TraceCorrelation,
   AccountRole,
   RequestedAsset,
   Evidence,

@@ -94,6 +94,8 @@ function buildEvidence(
     simulationError: probes?.simulationError ?? null,
     clientExceptionName: null,
     clientExceptionMessage: null,
+    paymentDigest: exchange.paymentDigest ?? null,
+    traceCorrelation: (exchange.paymentDigest ?? null) === null ? "parameters" : "payment",
     probesRunAt: probes?.probesRunAt ?? new Date().toISOString(),
   };
 }

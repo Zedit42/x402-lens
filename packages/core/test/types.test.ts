@@ -116,6 +116,8 @@ describe("Diagnosis shape", () => {
         simulationError: null,
         clientExceptionName: null,
         clientExceptionMessage: null,
+        paymentDigest: null,
+        traceCorrelation: "parameters",
         probesRunAt: "2026-12-21T10:00:00.000Z",
       },
       transaction: "a".repeat(64),

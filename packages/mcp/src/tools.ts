@@ -23,7 +23,7 @@ import type { Diagnosis, Exchange, FacilitatorReplyInput } from "@x402-lens/core
 import { forwardToFacilitator, versionOf } from "./facilitator.js";
 import type { FacilitatorEndpoint } from "./facilitator.js";
 import type { Trace, TraceStore } from "./trace.js";
-import { deriveTraceId } from "./trace.js";
+import { deriveTraceId, paymentDigestOf } from "./trace.js";
 
 /** The refusal a tool returns when an input carries a Stellar secret seed. */
 export interface SeedRefusal {
@@ -102,6 +102,33 @@ export interface DiagnoseInput {
   capturedAt?: string;
   traceId?: string;
   resolution?: Exchange["resolution"];
+  /**
+   * The signed payload this attempt carried, when the caller has it.
+   *
+   * Only `payload.transaction` is read, and only to hash it: the envelope is
+   * never stored, and its digest is what lets the traceId tell two payments
+   * with identical parameters apart (docs/SDK_NOTES.md 21).
+   */
+  paymentPayload?: Record<string, unknown> | null;
+}
+
+/**
+ * The digest of a payload's signed transaction, or null.
+ *
+ * `@x402/stellar` 2.34.0 nests the envelope at `payload.transaction`
+ * (`dist/cjs/exact/client/index.js:328`); any other shape yields null and the
+ * traceId falls back to its parameter-only form, visibly.
+ */
+function digestOfPayload(payload: Record<string, unknown> | null | undefined): string | null {
+  if (payload === null || payload === undefined) {
+    return null;
+  }
+  const inner = payload["payload"];
+  const transaction =
+    typeof inner === "object" && inner !== null
+      ? (inner as Record<string, unknown>)["transaction"]
+      : undefined;
+  return paymentDigestOf(transaction);
 }
 
 /**
@@ -126,6 +153,7 @@ function traceIdFor(input: DiagnoseInput): string {
     payee: requirements.payTo,
     asset: requirements.asset,
     amount: requirements.amount,
+    paymentDigest: digestOfPayload(input.paymentPayload),
   });
 }
 
@@ -182,6 +210,7 @@ export async function diagnoseExchange(
     capturedAt: input.capturedAt ?? now(),
     probeResults: null,
     resolution: input.resolution ?? null,
+    paymentDigest: digestOfPayload(input.paymentPayload),
   };
   const diagnosis = await diagnose(exchange);
   context.store.append(diagnosis, now());
@@ -240,6 +269,7 @@ export async function submitPayment(
   });
 
   const requirements = input.requirements ?? null;
+  const paymentDigest = digestOfPayload(input.paymentPayload);
   const traceId =
     requirements === null
       ? `x402:${(context.newTraceId ?? randomUUID)().replaceAll("-", "").slice(0, 32)}`
@@ -249,6 +279,7 @@ export async function submitPayment(
           payee: requirements.payTo,
           asset: requirements.asset,
           amount: requirements.amount,
+          paymentDigest,
         });
 
   const exchange: Exchange = {
@@ -278,6 +309,7 @@ export async function submitPayment(
     capturedAt: now(),
     probeResults: null,
     resolution: null,
+    paymentDigest,
   };
 
   const diagnosis = await diagnose(exchange);

@@ -12,8 +12,15 @@
 
 import { z } from "zod";
 
-import { CAUSES, OUTCOMES, STAGES } from "@x402-lens/core";
-import type { AccountRole, Cause, Diagnosis, Outcome, Stage } from "@x402-lens/core";
+import { CAUSES, OUTCOMES, STAGES, TRACE_CORRELATIONS } from "@x402-lens/core";
+import type {
+  AccountRole,
+  Cause,
+  Diagnosis,
+  Outcome,
+  Stage,
+  TraceCorrelation,
+} from "@x402-lens/core";
 
 /**
  * The enums are built straight from core's frozen tuples rather than from a
@@ -30,6 +37,9 @@ const ACCOUNT_ROLES = ["payer", "payee"] as const;
 export const accountRoleSchema = z
   .enum(ACCOUNT_ROLES)
   .describe("Which account the finding concerns.");
+export const traceCorrelationSchema = z
+  .enum(TRACE_CORRELATIONS)
+  .describe("How strongly the traceId identifies one payment.");
 
 /** Asset identity as the 402 published it. */
 export const requestedAssetSchema = z.object({
@@ -60,6 +70,15 @@ export const evidenceSchema = z.object({
   simulationError: z.string().nullable(),
   clientExceptionName: z.string().nullable(),
   clientExceptionMessage: z.string().nullable(),
+  paymentDigest: z
+    .string()
+    .nullable()
+    .describe("SHA-256 of the signed payload, hex. The payload itself is never kept."),
+  traceCorrelation: z
+    .enum(TRACE_CORRELATIONS)
+    .describe(
+      "payment when the traceId was derived from the payload digest, parameters when only the five parameter fields were available.",
+    ),
   probesRunAt: z.string().describe("ISO 8601."),
 });
 
@@ -168,6 +187,13 @@ export const diagnoseInputSchema = z.object({
   capturedAt: z.string().optional(),
   traceId: z.string().optional(),
   resolution: settlementResolutionSchema.nullable().optional(),
+  paymentPayload: z
+    .record(z.string(), z.unknown())
+    .nullable()
+    .optional()
+    .describe(
+      "The signed payload this attempt carried, when the caller has it. Only payload.transaction is read, and only to hash it: the envelope is never stored, and with it the traceId separates two payments that share parameters.",
+    ),
 });
 
 /** Input: forward a payload that was signed outside the lens, then diagnose. */
@@ -216,9 +242,14 @@ const _stageMatchesCore: Equals<z.infer<typeof stageSchema>, Stage> = true;
 const _outcomeMatchesCore: Equals<z.infer<typeof outcomeSchema>, Outcome> = true;
 const _causeMatchesCore: Equals<z.infer<typeof causeSchema>, Cause> = true;
 const _roleMatchesCore: Equals<z.infer<typeof accountRoleSchema>, AccountRole> = true;
+const _correlationMatchesCore: Equals<
+  z.infer<typeof traceCorrelationSchema>,
+  TraceCorrelation
+> = true;
 
 void _diagnosisMatchesCore;
 void _stageMatchesCore;
 void _outcomeMatchesCore;
 void _causeMatchesCore;
 void _roleMatchesCore;
+void _correlationMatchesCore;

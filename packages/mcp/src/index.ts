@@ -17,7 +17,7 @@ export type {
   ToolResult,
   TraceInput,
 } from "./tools.js";
-export { InMemoryTraceStore, deriveTraceId } from "./trace.js";
+export { InMemoryTraceStore, deriveTraceId, paymentDigestOf } from "./trace.js";
 export type { StoredAttempt, Trace, TraceIdentity, TraceStore } from "./trace.js";
 export { forwardToFacilitator, replyFromBody, versionOf } from "./facilitator.js";
 export type { FacilitatorEndpoint, ForwardInput, ForwardResult } from "./facilitator.js";
@@ -34,6 +34,7 @@ export {
   storedAttemptSchema,
   submitInputSchema,
   submitOutputSchema,
+  traceCorrelationSchema,
   traceInputSchema,
   traceOutputSchema,
 } from "./schema.js";

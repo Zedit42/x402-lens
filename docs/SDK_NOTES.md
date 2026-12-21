@@ -594,7 +594,7 @@ log line. Tests assert that the whole serialised result contains no substring of
 the seed, and that a refused `x402_submit` makes no facilitator call and writes
 nothing to the trace store.
 
-## 21. `traceId` is derived, not generated
+## 21. `traceId` is derived from the payment, and from its payload when we have it
 
 A logical payment can produce several settlement attempts: `@x402/core` 2.34.0
 retries settle once and the facilitator reconciles against the hash (§3). All of
@@ -602,14 +602,49 @@ them must file under one `traceId`, so the id is a function of the payment, not
 of the attempt:
 
 ```
-traceId = "x402:" + sha256(network ␀ payer ␀ payee ␀ asset ␀ amount)[0..32]
+traceId = "x402:" + sha256(network ␀ payer ␀ payee ␀ asset ␀ amount ␀ paymentDigest)[0..32]
 ```
 
-The five fields are the ones the 402 fixes. Deliberately excluded are the
-payload, the nonce and the transaction hash: each of them differs between
-attempts of the *same* payment, so including any would split one payment across
-several traces. A random UUID could not do this at all — nothing in it links a
-retry to the first attempt.
+The five parameter fields are the ones the 402 fixes, and they are **not
+sufficient on their own**: two separate payments from the same payer to the same
+payee, in the same asset, for the same amount are five fields being equal
+while being two payments. Appending the digest of the signed payload fixes that,
+because the payload is stable across the attempts of one payment and different
+between two payments.
+
+**The digest is of the payload, and the payload is stable across a settle
+retry.** `@x402/core` 2.34.0's `settleWithPendingRetry` receives the payload
+once and passes the *same object* to both facilitator calls —
+`dist/cjs/server/index.js:1967` (`let settlePayload = paymentPayload;`),
+`:2116` (`facilitatorClient.settle(settlePayload, effectiveRequirements)`) and
+`:2127` (the single retry, same `settlePayload` reference). Only an optional
+`enrichSettlementPayload` hook can add fields between the two
+(`:1970-1979`), and it is additive and never touches `payload.transaction`. So
+the signed envelope is byte-identical on both attempts, and so is its digest.
+
+An earlier revision of this note claimed "the nonce differs between attempts".
+That was wrong. A nonce *is* random per authorization entry — the Stellar SDK
+generates it with `Keypair.random().rawPublicKey()` and `Int64(bytesToInt64(kp))`
+(`@stellar/stellar-sdk` `lib/esm/base/auth.js:151-152`) — but
+`@x402/stellar` 2.34.0 signs the transaction once, at
+`dist/cjs/exact/client/index.js:328` (`transaction: tx.built.toXdr()`), and
+thereafter only re-sends the XDR. A fresh nonce would require a second signing,
+which does not happen: a retry re-submits, it does not re-sign.
+
+Deliberately excluded from the id are the facilitator's `transaction` hash and
+anything else the facilitator returns — those describe the submission, not the
+payment, and a resubmission gets a different one. A random UUID could not do
+this at all: nothing in it links a retry to the first attempt.
+
+**The limit, stated rather than hidden.** `x402_diagnose` has no payload unless
+the caller supplies `paymentPayload`; when it is absent the id falls back to the
+five parameters and two distinct payments with identical parameters *are*
+indistinguishable. That is not silent: `evidence.traceCorrelation` is
+`"parameters"` in that case and `"payment"` when the digest was used, and
+`evidence.paymentDigest` is the digest itself. Only the digest travels — the
+transaction envelope is never stored, diagnosed or returned
+(BUILD_SPEC.md:192 asks for exactly this, a fixed-length hash in place of
+signature bytes).
 
 A caller may pass its own `traceId`, which is how an attempt observed elsewhere
 joins an existing trace; that value is kept unchanged.

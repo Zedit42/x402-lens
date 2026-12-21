@@ -5,6 +5,7 @@ import {
   InMemoryTraceStore,
   deriveTraceId,
   diagnoseExchange,
+  paymentDigestOf,
   readTrace,
   submitPayment,
 } from "../src/index.js";
@@ -221,6 +222,38 @@ describe("x402_diagnose — a captured exchange", () => {
     expect(ctx.store.ids()).toEqual([expected]);
   });
 
+  it("reports traceCorrelation=parameters when no payload was supplied", async () => {
+    const ctx = context();
+    const result = await diagnoseExchange({ requirements: PARSED_REQUIREMENTS }, ctx);
+    if (!("structuredContent" in result)) throw new Error("expected a diagnosis");
+    expect(result.structuredContent.evidence.traceCorrelation).toBe("parameters");
+    expect(result.structuredContent.evidence.paymentDigest).toBeNull();
+  });
+
+  it("reports traceCorrelation=payment and files under the digest-derived id", async () => {
+    const ctx = context();
+    const otherPayload = { ...PAYMENT_PAYLOAD, payload: { transaction: "BBBB==" } };
+    const first = await diagnoseExchange(
+      { requirements: PARSED_REQUIREMENTS, paymentPayload: PAYMENT_PAYLOAD },
+      ctx,
+    );
+    const second = await diagnoseExchange(
+      { requirements: PARSED_REQUIREMENTS, paymentPayload: otherPayload },
+      ctx,
+    );
+    if (!("structuredContent" in first) || !("structuredContent" in second)) {
+      throw new Error("expected two diagnoses");
+    }
+    expect(first.structuredContent.evidence.traceCorrelation).toBe("payment");
+    expect(first.structuredContent.evidence.paymentDigest).toBe(
+      paymentDigestOf(PAYMENT_PAYLOAD.payload.transaction),
+    );
+    // Same parameters, different payload: two payments, two traces.
+    expect(first.structuredContent.traceId).not.toBe(second.structuredContent.traceId);
+    // The raw envelope is not carried anywhere in the diagnosis.
+    expect(JSON.stringify(first.structuredContent)).not.toContain("AAAA==");
+  });
+
   it("keeps a caller-supplied traceId", async () => {
     const ctx = context();
     const result = await diagnoseExchange(
@@ -300,6 +333,36 @@ describe("x402_trace — attempts grouped by traceId", () => {
       amount: "100001",
     });
     expect(one).not.toBe(two);
+  });
+
+  it("separates two payments that share parameters, once the payload digest is known", () => {
+    const base = {
+      network: "stellar:testnet",
+      payer: "G1",
+      payee: "G2",
+      asset: "C1",
+      amount: "100000",
+    };
+    const first = deriveTraceId({ ...base, paymentDigest: "a".repeat(64) });
+    const second = deriveTraceId({ ...base, paymentDigest: "b".repeat(64) });
+    expect(first).not.toBe(second);
+    // The same payload digests to the same id: that is the retry case.
+    expect(deriveTraceId({ ...base, paymentDigest: "a".repeat(64) })).toBe(first);
+  });
+
+  it("without a payload the id falls back to the five parameters, and says so", () => {
+    const base = {
+      network: "stellar:testnet",
+      payer: "G1",
+      payee: "G2",
+      asset: "C1",
+      amount: "100000",
+    };
+    // The documented limit: two distinct payments with identical parameters and
+    // no payload cannot be told apart. Reported through traceCorrelation, never
+    // silently.
+    expect(deriveTraceId(base)).toBe(deriveTraceId(base));
+    expect(deriveTraceId(base)).not.toBe(deriveTraceId({ ...base, paymentDigest: "a".repeat(64) }));
   });
 
   it("is deterministic across calls", () => {

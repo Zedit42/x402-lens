@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-import { buildServer, InMemoryTraceStore, deriveTraceId } from "../src/index.js";
+import { buildServer, InMemoryTraceStore, deriveTraceId, paymentDigestOf } from "../src/index.js";
 import { buildSeed } from "./helpers/seed.js";
 import {
   PAYMENT_PAYLOAD,
@@ -179,6 +179,7 @@ describe("x402_trace over MCP", () => {
         payee: PARSED_REQUIREMENTS.payTo,
         asset: PARSED_REQUIREMENTS.asset,
         amount: PARSED_REQUIREMENTS.amount,
+        paymentDigest: paymentDigestOf(PAYMENT_PAYLOAD.payload.transaction),
       }),
     );
     const attempts = trace["attempts"] as Array<{ sequence: number; diagnosis: unknown }>;
