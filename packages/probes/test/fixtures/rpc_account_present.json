@@ -1,0 +1,22 @@
+{
+  "_note": "getLedgerEntries for an account that exists. Captured from soroban-testnet.stellar.org, ledger 6370126, 2026-12-21.",
+  "request": {
+    "method": "getLedgerEntries",
+    "keys": ["AAAAAAAAAAABlHJijueOuScU0i0DkJY8JNkn6gCZmUhuiR+sLaqcIQ=="]
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "entries": [
+        {
+          "key": "AAAAAAAAAAABlHJijueOuScU0i0DkJY8JNkn6gCZmUhuiR+sLaqcIQ==",
+          "xdr": "AAAAAAAAAAABlHJijueOuScU0i0DkJY8JNkn6gCZmUhuiR+sLaqcIQAAABjioS6YAAafZAAAAAIAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAADAAAAAABVdvEAAAAAau60jg==",
+          "lastModifiedLedgerSeq": 6261378,
+          "extXdr": "AAAAAA=="
+        }
+      ],
+      "latestLedger": 6370147
+    }
+  }
+}

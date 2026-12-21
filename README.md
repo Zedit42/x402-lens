@@ -3,18 +3,38 @@
 A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
 it tells you why, from the ledger, instead of forwarding the facilitator's error.
 
-**Status: steps 1 and 2 of the build order are done** — repository skeleton, CI,
-the `Diagnosis` contract, and the declarative cause ruleset with its fixtures.
-Still no network: probes are injected. See
-[`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
-`@x402/stellar` 2.34.0.
+**Status: steps 1, 2 and 3 of the build order are done** — repository skeleton,
+CI, the `Diagnosis` contract, the declarative cause ruleset, and the read-only
+ledger probe layer. See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the
+reconciliation with `@x402/stellar` 2.34.0.
 
 ## Layout
 
 ```
-packages/core/     diagnosis engine, types. No I/O, no server.
+packages/core/     diagnosis engine, types. No I/O, no server, no SDK.
+packages/probes/   read-only Soroban RPC reads: account, trustline, balance
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 ```
+
+`packages/core` never performs I/O: it declares a `LedgerProbes` interface and
+the caller injects an implementation. `packages/probes` is that implementation,
+and it is the only package that talks to the network. It never signs and never
+submits: the only JSON-RPC methods it sends are `getLedgerEntries`,
+`simulateTransaction` and `getTransaction`.
+
+### Live testnet tests
+
+The probe tests run against recorded fixtures and never touch the network. One
+file of opt-in tests reads the public testnet instead, and is skipped unless you
+ask for it:
+
+```bash
+X402_LENS_LIVE=1 pnpm -C packages/probes test
+```
+
+CI never sets the flag. Run it by hand after changing anything under
+`packages/probes/src`, because the fixtures only prove the parser still reads
+the reply shape the testnet answered on the day they were recorded.
 
 ## Where we differ from the spec
 

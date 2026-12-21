@@ -502,3 +502,57 @@ dependency of `packages/probes` (it was already in the lockfile as a transitive
 dependency of `@x402/stellar`), because the probes build an unsigned
 `invokeContractFunction` transaction and hand it to `simulateTransaction`. No
 XDR is assembled by hand.
+
+## 16. The probe layer reads the contract, not the classic trustline record
+
+`packages/probes` answers two questions per account: does it exist, and does it
+hold the asset. The first is `getLedgerEntries` on the account's ledger key — an
+empty `entries` array is a fact ("no such account"), not an error. The second is
+`simulateTransaction` on the SEP-41 contract, calling `balance(account)`.
+
+Why the contract and not a classic trustline record: that is the read the
+facilitator's own check amounts to. `@x402/stellar` 2.34.0 validates
+`requirements.asset` against `STELLAR_ASSET_ADDRESS_REGEX = /^C[A-Z2-7]{55}$/`
+(`dist/cjs/index.js`) and builds `invokeContractFunction` with method `transfer`
+(`exact/client/index.js:290`); the facilitator rejects a payload whose
+`contractAddress !== requirements.asset`
+(`exact/facilitator/index.js:483-489`). A classic trustline read would answer a
+different question than the one the payment actually fails on.
+
+The transaction handed to `simulateTransaction` is unsigned
+(`signatures.length === 0`), built with `Operation.invokeContractFunction` from
+`@stellar/stellar-sdk` 17.5.0, which `packages/probes` pins exactly. No XDR is
+assembled by hand and no key is ever loaded.
+
+The failure signal is the diagnostic event text, compared against the same two
+strings the official client matches (`dist/cjs/index.js:166-167`, copied into
+`packages/probes/src/messages.ts` with provenance). A message that matches
+neither string is **indeterminate**: the probe throws, the caller passes `null`
+up, and `diagnose()` reports `cause: "unknown"` with the raw text in
+`evidence.simulationError`. A probe that fails is never reported as a missing
+trustline.
+
+Priority when more than one thing is true: account missing → trustline missing
+→ balance below the requested amount. `diagnose()` implements that order in
+`causeFromProbes()`, and the tests assert it.
+
+## 17. `settlementWindow` is carried but never read
+
+`SettlementWindowInput` (`packages/core/src/types.ts`) has `firstValidLedger`,
+`lastValidLedger`, `currentLedger` and `rpcRetentionLedgers`, and §12 above names
+`lastValidLedger < currentLedger` as the one theoretical path to
+`auth_entry_expired`. No rule reads those fields and no test claims a cause from
+them. It stays as a recorded candidate, not an opened path.
+
+## 18. The probe layer is where an indeterminate answer is allowed to exist
+
+`runProbes()` reads payer and payee through `Promise.allSettled`, so one broken
+read cannot take the other with it. A rejected read becomes a `null` snapshot and
+its raw reason lands in `ProbeResults.simulationError`; `diagnose()` derives no
+account-level cause from a `null` snapshot, so a timed-out probe can never come
+out as `no_trustline`.
+
+Caching is per `account + asset contract + network`, with a 5 s TTL and an
+injectable clock so expiry is testable. Timeouts are real cancellations: an
+`AbortController` is aborted at 3 s and the fetch is torn down, rather than a
+promise race that leaves the socket open.

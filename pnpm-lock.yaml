@@ -41,6 +41,15 @@ importers:
 
   packages/core: {}
 
+  packages/probes:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: 17.5.0
+        version: 17.5.0
+      '@x402-lens/core':
+        specifier: workspace:*
+        version: link:../core
+
 packages:
 
   '@eslint-community/eslint-utils@4.10.1':

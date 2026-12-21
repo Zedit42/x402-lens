@@ -1,0 +1,16 @@
+{
+  "_note": "getLedgerEntries for an account key that does not exist. Captured from soroban-testnet.stellar.org, ledger 6370126, 2026-12-21.",
+  "request": {
+    "method": "getLedgerEntries",
+    "keys": ["AAAAAAAAAABayk+iAu0CiPZxTg/6gDWaPX20Xa2bF+4VurOc0kWHxQ=="]
+  },
+  "account": "GBNMUT5CALWQFCHWOFHA76UAGWND27NULWWZWF7OCW5LHHGSIWD4KYDC",
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "entries": [],
+      "latestLedger": 6370147
+    }
+  }
+}

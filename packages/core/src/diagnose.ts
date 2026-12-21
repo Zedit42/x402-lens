@@ -46,6 +46,7 @@ import type {
   ProbeResults,
   SettlementResolution,
   Stage,
+  TransactionSnapshot,
 } from "./types.js";
 
 /** Mutable accumulator used inside diagnose(); never leaves this module. */
@@ -218,15 +219,31 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
     exchange.probes !== null &&
     (probes?.transaction ?? null) === null
   ) {
-    const snapshot = await exchange.probes.readTransaction({
-      hash,
-      network: requirements?.network ?? reply?.network ?? "",
-    });
+    let snapshot: TransactionSnapshot | null = null;
+    try {
+      snapshot = await exchange.probes.readTransaction({
+        hash,
+        network: requirements?.network ?? reply?.network ?? "",
+      });
+    } catch (error) {
+      // A failed transaction read leaves the hash unresolved, which is the
+      // conservative direction: rule 1 keeps the outcome at settlement_pending
+      // and retryable false rather than claiming a settlement it never saw.
+      snapshot = null;
+      probes = {
+        payer: probes?.payer ?? null,
+        payee: probes?.payee ?? null,
+        transaction: null,
+        simulationError: reasonOf(error),
+        probesRunAt: new Date().toISOString(),
+      };
+    }
     settlement = {
       hash,
-      resolved: snapshot.outcome === "success" || snapshot.outcome === "failed",
+      resolved:
+        snapshot !== null && (snapshot.outcome === "success" || snapshot.outcome === "failed"),
       resolvedBy: "ledger",
-      ledgerOutcome: snapshot.outcome,
+      ledgerOutcome: snapshot?.outcome ?? "unknown",
     };
     probes = {
       payer: probes?.payer ?? null,
@@ -235,6 +252,11 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
       simulationError: probes?.simulationError ?? null,
       probesRunAt: probes?.probesRunAt ?? new Date().toISOString(),
     };
+  }
+
+  /** A raw failure reason, never interpreted. */
+  function reasonOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
   }
 
   // Payer probes are needed only once the attempt is already known not to be a
@@ -268,12 +290,23 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
         }),
       );
     }
-    const results = await Promise.all(reads);
+    // allSettled, not all: a probe that throws a timeout or an HTTP error must
+    // not blow up diagnose() and must not take the other account's read with
+    // it. A rejected read becomes a null snapshot, which no rule derives a
+    // cause from, so a failed probe can never be reported as a missing
+    // trustline. The raw reason is carried in the evidence instead.
+    const settled = await Promise.allSettled(reads);
+    const snapshots = settled.map((outcome) =>
+      outcome.status === "fulfilled" ? outcome.value : null,
+    );
+    const failures = settled
+      .filter((outcome): outcome is PromiseRejectedResult => outcome.status === "rejected")
+      .map((outcome) => reasonOf(outcome.reason));
     probes = {
-      payer: results[0] ?? null,
-      payee: results[1] ?? null,
+      payer: snapshots[0] ?? null,
+      payee: snapshots[1] ?? null,
       transaction: null,
-      simulationError: null,
+      simulationError: failures.length > 0 ? failures.join("; ") : null,
       probesRunAt: new Date().toISOString(),
     };
   }

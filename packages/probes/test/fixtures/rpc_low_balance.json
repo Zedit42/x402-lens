@@ -1,0 +1,27 @@
+{
+  "_note": "simulateTransaction on the same contract for an account that holds a trustline with 100000 stroops. Captured from soroban-testnet.stellar.org, ledger 6370129, 2026-12-21.",
+  "request": {
+    "method": "simulateTransaction",
+    "transactionXdr": "AAAAAgAAAAA1rSC9EBwxVGr6AAFg8BjJGBc3L70MIun8t8+cWyPsSwABhqAAAAAAAAAAAgAAAAEAAAAAAAAAAAAAAABrKWL5AAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABUEXNXsBymnaP1a0CUFhS308Cjc6DDlrFIgm6SEg7LwEAAAAHYmFsYW5jZQAAAAABAAAAEgAAAAAAAAAANa0gvRAcMVRq+gABYPAYyRgXNy+9DCLp/LfPnFsj7EsAAAAAAAAAAAAAAAA=",
+    "signaturesOnTx": 0
+  },
+  "response": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "result": {
+      "transactionData": "AAAAAAAAAAIAAAABAAAAADWtIL0QHDFUavoAAWDwGMkYFzcvvQwi6fy3z5xbI+xLAAAAAVVTREMAAAAAQj59BfLsr7/sGSshWj8b6WrtuNjnAlSr40E+AgfeVrIAAAAGAAAAAVBFzV7Acpp2j9WtAlBYUt9PAo3Ogw5axSIJukhIOy8BAAAAFAAAAAEAAAAAAAZVUAAAAHQAAAAAAAAAAAAAHKo=",
+      "events": [
+        "AAAAAQAAAAAAAAAAAAAAAgAAAAAAAAADAAAADwAAAAdmbl9jYWxsAAAAAA0AAAAgUEXNXsBymnaP1a0CUFhS308Cjc6DDlrFIgm6SEg7LwEAAAAPAAAAB2JhbGFuY2UAAAAAEgAAAAAAAAAANa0gvRAcMVRq+gABYPAYyRgXNy+9DCLp/LfPnFsj7Es=",
+        "AAAAAQAAAAAAAAABUEXNXsBymnaP1a0CUFhS308Cjc6DDlrFIgm6SEg7LwEAAAACAAAAAAAAAAIAAAAPAAAACWZuX3JldHVybgAAAAAAAA8AAAAHYmFsYW5jZQAAAAAKAAAAAAAAAAAAAAAAAAGGoA=="
+      ],
+      "minResourceFee": "7338",
+      "results": [
+        {
+          "auth": [],
+          "xdr": "AAAACgAAAAAAAAAAAAAAAAABhqA="
+        }
+      ],
+      "latestLedger": 6370147
+    }
+  }
+}

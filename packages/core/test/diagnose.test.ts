@@ -745,3 +745,57 @@ describe("assets", () => {
     expect(d.evidence.requestedAsset).toEqual({ code: "USDC", issuer: ASSET });
   });
 });
+
+describe("probes that throw — an indeterminate read is never a cause", () => {
+  it("a failing account read leaves the conclusion at unknown, not no_trustline", async () => {
+    const d = await diagnose(
+      exchange({
+        facilitator: verify({ invalidReason: "invalid_exact_stellar_payload_simulation_failed" }),
+        probes: {
+          readAccount: () => Promise.reject(new Error("getLedgerEntries timed out after 3000 ms")),
+          readTransaction: () => Promise.resolve(tx("success")),
+        },
+      }),
+    );
+    expect(d.cause).toBe("unknown");
+    expect(d.retryable).toBe(false);
+    expect(d.evidence.simulationError).toContain("timed out");
+    expect(d.condition).toContain("trustline");
+  });
+
+  it("one failing read does not stop the other account's snapshot from landing", async () => {
+    const d = await diagnose(
+      exchange({
+        facilitator: verify({ invalidReason: "invalid_exact_stellar_payload_simulation_failed" }),
+        probes: {
+          readAccount: ({ account: requested }) =>
+            requested === PAYEE
+              ? Promise.resolve(account({ trustlineExists: false }))
+              : Promise.reject(new Error("HTTP 500 from getLedgerEntries")),
+          readTransaction: () => Promise.resolve(tx("success")),
+        },
+      }),
+    );
+    expect(d.cause).toBe("no_trustline");
+    expect(d.evidence.accountRole).toBe("payee");
+    expect(d.evidence.simulationError).toContain("HTTP 500");
+  });
+
+  it("a failing transaction read keeps the hash pending rather than calling it failed", async () => {
+    const d = await diagnose(
+      exchange({
+        facilitator: settle({
+          errorReason: "settle_exact_stellar_transaction_failed",
+          transaction: HASH,
+        }),
+        probes: {
+          readAccount: () => Promise.resolve(account()),
+          readTransaction: () => Promise.reject(new Error("getTransaction timed out")),
+        },
+      }),
+    );
+    expect(d.outcome).toBe("settlement_pending");
+    expect(d.retryable).toBe(false);
+    expect(d.evidence.simulationError).toContain("timed out");
+  });
+});
