@@ -54,7 +54,10 @@ X402_LENS_LIVE=1 pnpm -C packages/probes test
 
 The store tests touch no network and no shared file: each opens its own database
 under a temporary directory and closes it in `afterEach`, and the retention and
-ordering tests run on an injected clock rather than waiting.
+ordering tests run on an injected clock rather than waiting. Retention runs at
+the end of every `append()` (7 days / 1000 traces / 8 MiB by default), so a
+running store bounds itself; `busy_timeout` is set to 5000 ms at open so the
+explorer can read while the MCP server writes.
 
 CI never sets the flag. Run it by hand after changing anything under
 `packages/probes/src`, because the fixtures only prove the parser still reads

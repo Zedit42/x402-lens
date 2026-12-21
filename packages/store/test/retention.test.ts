@@ -29,10 +29,14 @@ afterEach(() => {
   }
 });
 
-describe("retention", () => {
+describe("retention, driven by hand", () => {
   it("drops traces older than the age limit and keeps the rest whole", () => {
     let clock = T0;
-    const store = new SqliteTraceStore({ path: freshPath(), now: () => clock });
+    const store = new SqliteTraceStore({
+      path: freshPath(),
+      now: () => clock,
+      pruneOnAppend: false,
+    });
     try {
       store.append(makeDiagnosis({ traceId: "x402:old" }), new Date(T0).toISOString());
       store.append(makeDiagnosis({ traceId: "x402:old" }), new Date(T0 + 1000).toISOString());
@@ -51,7 +55,11 @@ describe("retention", () => {
 
   it("keeps a trace that is younger than the age limit", () => {
     const clock = T0 + DEFAULT_RETENTION.maxAgeMs - 1000;
-    const store = new SqliteTraceStore({ path: freshPath(), now: () => clock });
+    const store = new SqliteTraceStore({
+      path: freshPath(),
+      now: () => clock,
+      pruneOnAppend: false,
+    });
     try {
       store.append(makeDiagnosis({ traceId: "x402:young" }), new Date(T0).toISOString());
       expect(store.prune()).toEqual({ droppedTraces: 0, droppedRows: 0 });
@@ -66,6 +74,7 @@ describe("retention", () => {
       path: freshPath(),
       now: () => T0,
       retention: { maxTraces: 3 },
+      pruneOnAppend: false,
     });
     try {
       for (let i = 0; i < 6; i += 1) {
@@ -85,6 +94,7 @@ describe("retention", () => {
       path: freshPath(),
       now: () => T0,
       retention: { maxBytes: one * 2 + 10 },
+      pruneOnAppend: false,
     });
     try {
       for (let i = 0; i < 5; i += 1) {
@@ -101,7 +111,11 @@ describe("retention", () => {
 
   it("retention never edits a surviving record", () => {
     let clock = T0;
-    const store = new SqliteTraceStore({ path: freshPath(), now: () => clock });
+    const store = new SqliteTraceStore({
+      path: freshPath(),
+      now: () => clock,
+      pruneOnAppend: false,
+    });
     try {
       store.append(makeDiagnosis({ traceId: "x402:drop" }), new Date(T0).toISOString());
       // A trace written 25 days in, so it outlives the 30-day mark the clock

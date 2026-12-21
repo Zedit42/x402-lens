@@ -6,7 +6,12 @@
  * can swap them without the tools or the schemas noticing.
  */
 
-export { SqliteTraceStore, DEFAULT_RETENTION, SCHEMA_VERSION } from "./sqlite.js";
+export {
+  SqliteTraceStore,
+  DEFAULT_RETENTION,
+  DEFAULT_BUSY_TIMEOUT_MS,
+  SCHEMA_VERSION,
+} from "./sqlite.js";
 export type { PruneResult, Retention, RetentionOptions, SqliteStoreOptions } from "./sqlite.js";
 export { InMemoryTraceStore } from "./memory.js";
 export { SeedRefusalError, assertNoSeed } from "./refusal.js";

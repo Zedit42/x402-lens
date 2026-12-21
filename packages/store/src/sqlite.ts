@@ -2,15 +2,23 @@
  * The SQLite trace store: append-only rows in one table.
  *
  * Append-only means what it says: a stored attempt is never edited. The API has
- * no update and no delete. The only statement in this file that removes rows is
- * the retention pass, and it removes *whole traces* — every attempt of the
- * oldest payments — rather than rewriting any record. Those are two different
- * operations: an edit would change what an attempt said, a retention drop only
- * forgets that a payment was ever seen.
+ * no update and no delete. The only statements in this file that remove rows
+ * are the retention passes, and they remove *whole traces* — every attempt of
+ * the oldest payments — rather than rewriting any record. Those are two
+ * different operations: an edit would change what an attempt said, a retention
+ * drop only forgets that a payment was ever seen.
  *
- * Durability: `journal_mode` is set explicitly at open (WAL), and `close()`
- * checkpoints and releases so no `-wal`/`-shm` sidecar is left behind. Both are
- * asserted in packages/store/test/sidecar.test.ts.
+ * Retention runs at the end of every `append()` (BUILD_SPEC.md:195), so a
+ * process that nobody supervises cannot grow without bound. It is driven by
+ * O(1) counters kept in memory and only touches the aggregate queries when a
+ * limit is actually crossed: the age check is a single indexed count, the count
+ * and byte checks are a comparison against a running total.
+ *
+ * Durability: `journal_mode` is set explicitly at open (WAL), `busy_timeout` is
+ * set explicitly too so a second connection (the explorer reading while the MCP
+ * server writes) waits instead of failing, and `close()` checkpoints and
+ * releases so no `-wal`/`-shm` sidecar is left behind. All three are asserted in
+ * packages/store/test/sidecar.test.ts and concurrency.test.ts.
  */
 
 import Database from "better-sqlite3";
@@ -22,6 +30,9 @@ import { assertNoSeed } from "./refusal.js";
 
 /** The schema version this build writes. Bumped whenever the shape changes. */
 export const SCHEMA_VERSION = 1;
+
+/** How long a statement waits for a write lock before giving up. */
+export const DEFAULT_BUSY_TIMEOUT_MS = 5000;
 
 /** How long and how much the store keeps. All fields optional, with defaults. */
 export interface RetentionOptions {
@@ -63,6 +74,16 @@ export interface SqliteStoreOptions {
   now?: () => number;
   /** Retention limits; any omitted field takes its default. */
   retention?: RetentionOptions;
+  /**
+   * Whether `append()` applies retention itself. Default true.
+   *
+   * Off is for bulk loading and for tests that drive `prune()` by hand; it is
+   * not a supported way to run unattended, because the store would then grow
+   * without bound.
+   */
+  pruneOnAppend?: boolean;
+  /** Milliseconds to wait for a write lock. Default 5000. */
+  busyTimeoutMs?: number;
 }
 
 /** The SQL this store runs, in one place so the append-only claim is checkable. */
@@ -80,11 +101,34 @@ const SQL = {
   insert: `INSERT INTO attempts (trace_id, recorded_at, diagnosis) VALUES (?, ?, ?);`,
   byTrace: `SELECT sequence, recorded_at, diagnosis FROM attempts WHERE trace_id = ? ORDER BY sequence ASC;`,
   ids: `SELECT trace_id FROM attempts GROUP BY trace_id ORDER BY MIN(sequence) ASC;`,
+  rowCount: `SELECT COUNT(*) AS n FROM attempts;`,
+  // Bytes, not characters: a diagnosis can carry a non-ASCII condition string,
+  // and the cap is stated in bytes. JS side uses Buffer.byteLength to match.
+  byteCount: `SELECT COALESCE(SUM(LENGTH(CAST(diagnosis AS BLOB))), 0) AS bytes FROM attempts;`,
+  traceCount: `SELECT COUNT(DISTINCT trace_id) AS n FROM attempts;`,
+  traceExists: `SELECT 1 AS one FROM attempts WHERE trace_id = ? LIMIT 1;`,
   // ---- retention: whole traces, never an edited record -------------------
-  traceSummary: `SELECT trace_id, MAX(recorded_at) AS newest, SUM(LENGTH(diagnosis)) AS bytes
+  // Cheap per-append probe: is anything at all older than the cutoff? Uses
+  // attempts_time, so an append with nothing to drop costs one index seek.
+  expiredCount: `SELECT COUNT(*) AS n FROM attempts WHERE recorded_at < ?;`,
+  expiredTraces: `SELECT trace_id, COUNT(*) AS rows,
+      COALESCE(SUM(LENGTH(CAST(diagnosis AS BLOB))), 0) AS bytes
+    FROM attempts GROUP BY trace_id HAVING MAX(recorded_at) < ?;`,
+  oldestTrace: `SELECT trace_id, COUNT(*) AS rows,
+      COALESCE(SUM(LENGTH(CAST(diagnosis AS BLOB))), 0) AS bytes
+    FROM attempts GROUP BY trace_id ORDER BY MIN(sequence) ASC LIMIT 1;`,
+  traceSummary: `SELECT trace_id, MAX(recorded_at) AS newest,
+      COALESCE(SUM(LENGTH(CAST(diagnosis AS BLOB))), 0) AS bytes
     FROM attempts GROUP BY trace_id ORDER BY MIN(sequence) ASC;`,
   dropTrace: `DELETE FROM attempts WHERE trace_id = ?;`,
 } as const;
+
+/** A trace's row count and stored size, as retention sees it. */
+interface TraceSpan {
+  trace_id: string;
+  rows: number;
+  bytes: number;
+}
 
 /** Reads one attempt row back into its object shape. */
 function rowToAttempt(row: {
@@ -103,24 +147,32 @@ function rowToAttempt(row: {
  * The SQLite-backed trace store.
  *
  * Rows are appended, never updated. Retention drops whole traces by age, count
- * and total size; it runs on every append unless the caller turns it off, so an
- * unattended process cannot grow without bound (BUILD_SPEC.md:195).
+ * and total size; it runs at the end of every append so an unattended process
+ * cannot grow without bound (BUILD_SPEC.md:195).
  */
 export class SqliteTraceStore implements TraceStore {
   private readonly db: DatabaseHandle;
   private readonly now: () => number;
   private readonly retention: Retention;
+  private readonly pruneOnAppend: boolean;
+  private readonly busyTimeoutMs: number;
   private readonly insertStatement: Statement;
   private readonly byTraceStatement: Statement;
   private readonly idsStatement: Statement;
   private closed = false;
+  /** Running totals, read from the database once and then kept in step. */
+  private bytes: number | null = null;
+  private traces: number | null = null;
 
   constructor(options: SqliteStoreOptions) {
     this.db = new Database(options.path);
     this.db.pragma("journal_mode = WAL");
     this.db.pragma("synchronous = NORMAL");
+    this.busyTimeoutMs = options.busyTimeoutMs ?? DEFAULT_BUSY_TIMEOUT_MS;
+    this.db.pragma(`busy_timeout = ${String(this.busyTimeoutMs)}`);
     this.now = options.now ?? (() => Date.now());
     this.retention = { ...DEFAULT_RETENTION, ...(options.retention ?? {}) };
+    this.pruneOnAppend = options.pruneOnAppend ?? true;
     this.migrate();
     this.insertStatement = this.db.prepare(SQL.insert);
     this.byTraceStatement = this.db.prepare(SQL.byTrace);
@@ -131,6 +183,12 @@ export class SqliteTraceStore implements TraceStore {
   journalMode(): string {
     const rows = this.db.pragma("journal_mode") as Array<{ journal_mode: string }>;
     return rows[0]?.journal_mode ?? "";
+  }
+
+  /** The busy timeout in force, in milliseconds, read back from the database. */
+  busyTimeout(): number {
+    const rows = this.db.pragma("busy_timeout") as Array<{ timeout: number }>;
+    return rows[0]?.timeout ?? 0;
   }
 
   /** The schema version, read back from the database itself. */
@@ -166,15 +224,34 @@ export class SqliteTraceStore implements TraceStore {
     }
   }
 
+  /** Reads the running totals from the database the first time they are needed. */
+  private counters(): { bytes: number; traces: number } {
+    if (this.bytes === null || this.traces === null) {
+      const byteRow = this.db.prepare(SQL.byteCount).get() as { bytes: number };
+      const traceRow = this.db.prepare(SQL.traceCount).get() as { n: number };
+      this.bytes = byteRow.bytes;
+      this.traces = traceRow.n;
+    }
+    return { bytes: this.bytes, traces: this.traces };
+  }
+
   append(diagnosis: Diagnosis, recordedAt?: string): StoredAttempt {
     // The seed gate runs before anything touches the database, so a record that
     // carries a secret is refused rather than written and deleted.
     assertNoSeed(diagnosis);
     const when = recordedAt ?? new Date(this.now()).toISOString();
-    this.insertStatement.run(diagnosis.traceId, when, JSON.stringify(diagnosis));
+    const text = JSON.stringify(diagnosis);
+    const { bytes, traces } = this.counters();
+    const isNewTrace = this.db.prepare(SQL.traceExists).get(diagnosis.traceId) === undefined;
+    this.insertStatement.run(diagnosis.traceId, when, text);
+    this.bytes = bytes + Buffer.byteLength(text, "utf8");
+    this.traces = traces + (isNewTrace ? 1 : 0);
     // The sequence is read back as SQL's own integer rather than converted from
     // the driver's bigint: no numeric conversion anywhere in this package.
     const row = this.db.prepare(`SELECT last_insert_rowid() AS seq;`).get() as { seq: number };
+    if (this.pruneOnAppend) {
+      this.enforceRetention();
+    }
     return { sequence: row.seq, recordedAt: when, diagnosis };
   }
 
@@ -204,58 +281,73 @@ export class SqliteTraceStore implements TraceStore {
    * age, then total bytes, then count. A trace is dropped entire — no attempt
    * of a dropped payment is kept — so a surviving trace is always complete.
    *
-   * @returns How many traces and rows went.
+   * Called by `append()` unless that was turned off; `PruneResult` reports what
+   * the pass that ran did.
    */
   prune(): PruneResult {
-    let droppedTraces = 0;
-    let droppedRows = 0;
-    const drop = (traceId: string): void => {
-      const result = this.db.prepare(SQL.dropTrace).run(traceId);
-      droppedTraces += 1;
-      droppedRows += result.changes;
+    return this.enforceRetention();
+  }
+
+  /**
+   * The retention pass itself.
+   *
+   * Cost per append: one indexed count for the age limit, then two comparisons
+   * against the running totals. The aggregate queries only run when a limit is
+   * actually crossed, so a healthy store pays neither of them.
+   */
+  private enforceRetention(): PruneResult {
+    const dropped: PruneResult = { droppedTraces: 0, droppedRows: 0 };
+    const drop = (span: TraceSpan): void => {
+      const result = this.db.prepare(SQL.dropTrace).run(span.trace_id);
+      dropped.droppedTraces += 1;
+      dropped.droppedRows += result.changes;
+      const { bytes, traces } = this.counters();
+      this.bytes = Math.max(0, bytes - span.bytes);
+      this.traces = Math.max(0, traces - 1);
     };
 
-    const traces = this.db.prepare(SQL.traceSummary).all() as Array<{
-      trace_id: string;
-      newest: string;
-      bytes: number;
-    }>;
-    const cutoff = new Date(this.now() - this.retention.maxAgeMs).toISOString();
-
     // Age: the newest attempt of a trace is its "last seen" time.
-    const survivors: typeof traces = [];
-    for (const row of traces) {
-      if (row.newest < cutoff) {
-        drop(row.trace_id);
-      } else {
-        survivors.push(row);
+    const cutoff = new Date(this.now() - this.retention.maxAgeMs).toISOString();
+    const expired = this.db.prepare(SQL.expiredCount).get(cutoff) as { n: number };
+    if (expired.n > 0) {
+      const spans = this.db.prepare(SQL.expiredTraces).all(cutoff) as TraceSpan[];
+      for (const span of spans) {
+        drop(span);
       }
     }
 
-    // Size: drop the oldest traces until the remaining total is under the cap.
-    let totalBytes = survivors.reduce((sum, row) => sum + row.bytes, 0);
-    const kept: typeof traces = [];
-    for (const row of survivors) {
-      if (totalBytes > this.retention.maxBytes) {
-        drop(row.trace_id);
-        totalBytes -= row.bytes;
-      } else {
-        kept.push(row);
+    // Size and count: drop the oldest traces until both are under their caps.
+    const oldestSpan = this.db.prepare(SQL.oldestTrace);
+    for (;;) {
+      const { bytes, traces } = this.counters();
+      if (bytes <= this.retention.maxBytes && traces <= this.retention.maxTraces) {
+        break;
       }
+      const span = oldestSpan.get() as TraceSpan | undefined;
+      if (span === undefined) {
+        break;
+      }
+      drop(span);
     }
 
-    // Count: keep the newest `maxTraces` traces.
-    const excess = Math.max(0, kept.length - this.retention.maxTraces);
-    for (const row of kept.slice(0, excess)) {
-      drop(row.trace_id);
-    }
-
-    return { droppedTraces, droppedRows };
+    return dropped;
   }
 
   /** The number of attempt rows currently stored. */
   rowCount(): number {
-    const row = this.db.prepare(`SELECT COUNT(*) AS n FROM attempts;`).get() as { n: number };
+    const row = this.db.prepare(SQL.rowCount).get() as { n: number };
+    return row.n;
+  }
+
+  /** The number of stored bytes of diagnosis text, read back from the database. */
+  byteCount(): number {
+    const row = this.db.prepare(SQL.byteCount).get() as { bytes: number };
+    return row.bytes;
+  }
+
+  /** The number of distinct traces currently stored. */
+  traceCount(): number {
+    const row = this.db.prepare(SQL.traceCount).get() as { n: number };
     return row.n;
   }
 

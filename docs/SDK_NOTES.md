@@ -695,7 +695,7 @@ change what an attempt said, whereas a retention drop only forgets that a
 payment was ever seen. A store that is append-only *and* bounded therefore has
 exactly one destructive operation, and this is it. Three limits apply, all
 configurable, defaults 7 days / 1000 traces / 8 MiB of diagnosis text, applied
-oldest-first on each append.
+oldest-first on each append — `append()` runs the pass itself (§26).
 
 `journal_mode = WAL` is set explicitly at open (`sqlite.ts`), which means a
 `-wal` and `-shm` sidecar exist while the store is open; `close()` checkpoints
@@ -739,3 +739,40 @@ rather than silent: `evidence.traceCorrelation` is `"parameters"` then and
 residual limit — two distinct payments with identical parameters and no payload
 cannot be told apart — is stated in the README as well, because a caller who
 never sends a payload gets the weaker identity and ought to know it.
+
+## 26. Retention runs on append, and a second connection waits its turn
+
+`append()` applies the retention limits itself, so a process nobody supervises
+cannot grow without bound (BUILD_SPEC.md:195). `prune()` is still public and
+returns what the pass did; `pruneOnAppend: false` turns the automatic pass off
+for bulk loads and for the tests that drive `prune()` by hand, and is not a
+supported way to run unattended.
+
+Cost was a design constraint rather than an afterthought, because the pass runs
+on every write. The store keeps two running totals (`bytes`, `traces`) that are
+read from the database once and then kept in step on each append, and each
+append pays exactly one indexed `COUNT(*)` on `attempts_time` to answer "is
+anything older than the cutoff?". The aggregate queries (`GROUP BY trace_id`)
+only run when a limit is actually crossed, so a healthy store pays neither of
+them. The byte cap is measured in **bytes**, not characters — `LENGTH(CAST(text
+AS BLOB))` in SQL and `Buffer.byteLength` in JS — because a condition sentence
+can carry non-ASCII text.
+
+`busy_timeout` is set explicitly at open, default 5000 ms, configurable through
+`SqliteStoreOptions.busyTimeoutMs` and readable back through
+`store.busyTimeout()`. Reason: the explorer will read the store while the MCP
+server writes to it. With WAL, readers never block a writer and a writer never
+blocks readers; what `busy_timeout` covers is the writer-versus-writer case, and
+the transient case of a reader holding a checkpoint. Measured (same process, two
+connections — `packages/store/test/concurrency.test.ts`): interleaved appends
+from two connections both land in one shared sequence; a reader opened alongside
+a writer sees each committed append at once; and a connection blocked by an open
+`BEGIN IMMEDIATE` on another handle waits and then raises `SQLITE_BUSY` at its
+own timeout (60 ms configured, waited ≥ 40 ms before failing), writing again
+normally once the lock is released.
+
+**Not measured, and therefore still open:** two *separate processes* contending
+for the same file. The lock semantics are SQLite's, not this package's, and the
+in-process test above exercises the same pragma, but cross-process contention
+has not been observed here. Migration 1→2 is likewise a design note only: there
+is a `switch` on `user_version` with one case; no second step exists yet.
