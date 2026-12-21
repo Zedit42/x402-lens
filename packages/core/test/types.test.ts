@@ -109,6 +109,8 @@ describe("Diagnosis shape", () => {
         facilitatorContradictedLedger: false,
         facilitatorExtra: { rpcStatus: "TRY_AGAIN_LATER", retryable: true },
         simulationError: null,
+        clientExceptionName: null,
+        clientExceptionMessage: null,
         probesRunAt: "2026-12-21T10:00:00.000Z",
       },
       transaction: "a".repeat(64),

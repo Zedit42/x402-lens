@@ -170,6 +170,16 @@ export interface Evidence {
    * a missing trustline and an empty balance look identical in its response.
    */
   simulationError: string | null;
+  /**
+   * `error.name` of a client exception, verbatim, or null when none was thrown.
+   *
+   * Kept so an unrecognised throw is visible in the trace exactly as it arrived:
+   * an untyped `Error` carries no class name of its own, and the message is the
+   * only thing that distinguishes one refusal from another.
+   */
+  clientExceptionName: string | null;
+  /** `error.message` of a client exception, verbatim, or null. */
+  clientExceptionMessage: string | null;
   /** ISO 8601 timestamp of the ledger reads that filled this evidence. */
   probesRunAt: string;
 }

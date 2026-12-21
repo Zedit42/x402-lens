@@ -105,7 +105,7 @@ export const CAUSE_TABLE: Readonly<Record<Cause, CauseRule>> = {
     outcome: "failed",
     retryable: false,
     condition:
-      "The spending cap of the smart account is below this transfer amount, so the account contract refuses to move the funds.",
+      "The payment amount is above the spending cap enforced for {asset}, so the transfer is refused before any authorization is produced.",
   },
   payment_response_missing: {
     stage: "deliver",

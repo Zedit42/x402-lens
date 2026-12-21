@@ -53,6 +53,17 @@ in the tool description, the README and the spec notes.
    `facilitator_unreachable`.** The spec's closed set has no member for Soroban
    RPC `TRY_AGAIN_LATER`. The mapping is our choice, recorded in
    `docs/SDK_NOTES.md` §11; the raw code stays in the evidence.
+6. **`spend_cap_exceeded` is a client refusal, matched by message text.**
+   `@x402/stellar` 2.34.0 types only two errors the lens cares about
+   (`TrustlineMissingError`, `InsufficientBalanceError`). A spend-controls
+   refusal comes from `@x402/core` as an untyped `Error`, so the lens matches one
+   message prefix — a version-bound string copy. If the wording ever changes the
+   match stops and the throw falls back to `unknown` with `name` and `message`
+   preserved in the evidence. `docs/SDK_NOTES.md` §13.
+7. **An unrecognised client exception is `unknown`, never `no_trustline`.**
+   Guessing the commonest cause from a throw nobody recognised would assert
+   something about an account that was never observed. A regression test asserts
+   that no input other than the two typed names can produce `no_trustline`.
 
 Each of these is repeated in the "not done / known gaps" section before
 submission, as §15 asks.

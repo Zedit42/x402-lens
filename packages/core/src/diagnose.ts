@@ -19,6 +19,7 @@
  * only decides `retryable`, from the facilitator's own extra.retryable flag.
  */
 
+import { isSpendControlsRejection } from "./client-errors.js";
 import { isConditionShaped } from "./condition.js";
 import { resolveRetryable } from "./retryable.js";
 import { effectiveSettlement, hashOf } from "./settlement.js";
@@ -87,6 +88,8 @@ function buildEvidence(
     facilitatorContradictedLedger: false,
     facilitatorExtra: reply?.extra ?? null,
     simulationError: probes?.simulationError ?? null,
+    clientExceptionName: null,
+    clientExceptionMessage: null,
     probesRunAt: probes?.probesRunAt ?? new Date().toISOString(),
   };
 }
@@ -105,6 +108,13 @@ function replyCode(reply: FacilitatorReplyInput | null): string | null {
  * The role cannot be read off the exception class: the client raises
  * TrustlineMissingError for the payee too, and only the account it carries
  * distinguishes them (docs/SDK_NOTES.md §2).
+ *
+ * Only two names are typed by `@x402/stellar` 2.34.0, and both are matched
+ * first. Everything else the client refuses arrives from `@x402/core` as an
+ * untyped `Error`, so one message prefix is checked — the spend-controls
+ * refusal (docs/SDK_NOTES.md §13). Anything still unrecognised is `unknown`,
+ * never `no_trustline`: guessing the most common cause from an unknown throw
+ * would assert something about an account that nobody observed.
  */
 function fromClientException(exception: ClientExceptionInput): {
   cause: Cause;
@@ -112,11 +122,17 @@ function fromClientException(exception: ClientExceptionInput): {
   role: AccountRole | null;
 } {
   const account = exception.account;
-  return {
-    cause: exception.name === "InsufficientBalanceError" ? "insufficient_balance" : "no_trustline",
-    account,
-    role: null,
-  };
+  let cause: Cause;
+  if (exception.name === "TrustlineMissingError") {
+    cause = "no_trustline";
+  } else if (exception.name === "InsufficientBalanceError") {
+    cause = "insufficient_balance";
+  } else if (isSpendControlsRejection(exception.name, exception.message)) {
+    cause = "spend_cap_exceeded";
+  } else {
+    cause = "unknown";
+  }
+  return { cause, account, role: null };
 }
 
 /** Decides the role of an account named by a throw, given the 402's payee. */
@@ -375,6 +391,8 @@ export async function diagnose(exchange: Exchange): Promise<Diagnosis> {
     evidence.account = thrown.account;
     evidence.accountRole = roleFor(thrown.account, requirements?.payTo ?? null);
     evidence.simulationError = exchange.clientException.cause ?? evidence.simulationError;
+    evidence.clientExceptionName = exchange.clientException.name;
+    evidence.clientExceptionMessage = exchange.clientException.message;
   }
 
   // ---- rule 5: simulation failure, disambiguated by probes only ----------

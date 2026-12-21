@@ -289,6 +289,86 @@ describe("rule 4 — the client threw before contacting the facilitator", () => 
     );
     expect(d.evidence.simulationError).toBe("HostError: Error(Contract, #13)");
   });
+
+  it("an unrecognised exception name → unknown, never no_trustline", async () => {
+    const d = await diagnose(
+      exchange({
+        clientException: clientException({
+          name: "SomethingElseError",
+          message: "the client refused for a reason we have never seen",
+          cause: null,
+        }),
+      }),
+    );
+    expect(d.cause).toBe("unknown");
+    expect(d.cause).not.toBe("no_trustline");
+    expect(d.retryable).toBe(false);
+    expect(d.evidence.clientExceptionName).toBe("SomethingElseError");
+    expect(d.evidence.clientExceptionMessage).toBe(
+      "the client refused for a reason we have never seen",
+    );
+  });
+
+  it("a spend-controls refusal → spend_cap_exceeded", async () => {
+    // Text from @x402/core 2.34.0 client/index.js:721 (throw at 720).
+    const d = await diagnose(
+      exchange({
+        clientException: clientException({
+          name: "Error",
+          message:
+            "All payment requirements were rejected by spendControls.maxAmountPerPayment ($1). " +
+            "Raise maxAmountPerPayment, set it to false to disable, set " +
+            "allowedAssets[].maxAmountPerPayment for a per-asset atomic cap, or set " +
+            "spendControls: false to disable all spend controls.",
+          cause: null,
+        }),
+      }),
+    );
+    expect(d.cause).toBe("spend_cap_exceeded");
+    expect(d.retryable).toBe(false);
+    expect(d.outcome).toBe("failed");
+  });
+
+  it("regression: no input other than the two typed names yields no_trustline", async () => {
+    // The two names @x402/stellar 2.34.0 types are TrustlineMissingError and
+    // InsufficientBalanceError. Every other shape the client can throw is one of
+    // unknown / spend_cap_exceeded — a missing trustline is never inferred.
+    const shapes = [
+      { name: "Error", message: "Invalid payment required header" },
+      { name: "Error", message: "Payment creation aborted: no policy" },
+      { name: "Error", message: "No client registered for scheme: exact and network: stellar" },
+      { name: "Error", message: "Invalid money format: $abc" },
+      { name: "SimulationFailedError", message: "Stellar simulation failed" },
+      { name: "TypeError", message: "Cannot read properties of undefined" },
+      { name: "", message: "" },
+      {
+        name: "Error",
+        message:
+          "All payment requirements were rejected by spendControls.allowedAssets[maxAmountPerPayment].",
+      },
+    ];
+    for (const shape of shapes) {
+      const d = await diagnose(
+        exchange({ clientException: clientException({ ...shape, cause: null }) }),
+      );
+      expect(d.cause, `name=${shape.name} message=${shape.message}`).not.toBe("no_trustline");
+      expect(d.cause).toBe(
+        shape.message.includes("were rejected by spendControls") ? "spend_cap_exceeded" : "unknown",
+      );
+      expect(d.retryable).toBe(false);
+    }
+
+    // And the two typed names still map the way they always did.
+    for (const [name, expected] of [
+      ["TrustlineMissingError", "no_trustline"],
+      ["InsufficientBalanceError", "insufficient_balance"],
+    ] as const) {
+      const d = await diagnose(
+        exchange({ clientException: clientException({ name, cause: null }) }),
+      );
+      expect(d.cause).toBe(expected);
+    }
+  });
 });
 
 describe("rule 5 — simulation failure, disambiguated by probes only", () => {
@@ -539,6 +619,18 @@ describe("cause reachability", () => {
         }),
       ],
       [
+        "spend_cap_exceeded",
+        exchange({
+          clientException: clientException({
+            name: "Error",
+            message:
+              "All payment requirements were rejected by spendControls.maxAmountPerPayment ($1).",
+            cause: null,
+          }),
+          facilitator: null,
+        }),
+      ],
+      [
         "unknown",
         exchange({ facilitator: settle({ errorReason: "not_a_code_we_know", transaction: "" }) }),
       ],
@@ -551,7 +643,7 @@ describe("cause reachability", () => {
         reached.add(d.cause);
       }
     }
-    expect(reached.size).toBe(12);
+    expect(reached.size).toBe(13);
 
     // The two successes: no cause, because the closed set has no member for a
     // payment that went through (docs/SDK_NOTES.md 7).
@@ -576,13 +668,17 @@ describe("cause reachability", () => {
     expect(clean.evidence.facilitatorContradictedLedger).toBe(false);
   });
 
-  it("three spec causes have no signature in 2.34.0 and no rule reaches them", () => {
-    // auth_entry_expired, auth_entry_mismatch and spend_cap_exceeded exist in the
-    // spec's closed set, so they have table rows. @x402/stellar 2.34.0 emits no
-    // reason string that maps to any of them (docs/SDK_NOTES.md 9 and 12), so
-    // no input fixture can produce them. This test records the absence rather
-    // than inventing a code that would never arrive.
-    const unreachable = ["auth_entry_expired", "auth_entry_mismatch", "spend_cap_exceeded"];
+  it("two spec causes have no signature in 2.34.0 and no rule reaches them", () => {
+    // auth_entry_expired and auth_entry_mismatch exist in the spec's closed set,
+    // so they have table rows. @x402/stellar 2.34.0 emits no reason string that
+    // maps to either (docs/SDK_NOTES.md 12 and 14), so no input fixture can
+    // produce them. This test records the absence rather than inventing a code
+    // that would never arrive.
+    //
+    // spend_cap_exceeded used to be in this list; it is reachable now that the
+    // client-side spend-controls refusal is mapped (docs/SDK_NOTES.md 13), so it
+    // has a fixture above instead.
+    const unreachable = ["auth_entry_expired", "auth_entry_mismatch"];
     for (const cause of unreachable) {
       expect(reached.has(cause)).toBe(false);
     }

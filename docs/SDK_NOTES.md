@@ -326,15 +326,33 @@ lower it. Two invariants are asserted over the full input cross-product by
 the SDK hands back a transient refusal with `transaction: ""` — nothing is in
 flight — so `retryable` is read from `extra.retryable`, as the SDK sets it.
 
-## 9. `spend_cap_exceeded` has no signature in 2.34.0
+## 9. `spend_cap_exceeded` has no signature in `@x402/stellar` 2.34.0 — it lives in `@x402/core`
 
-`grep -c spend` over the installed `@x402/stellar` is **0**, and the package
+`grep -c spend` over the installed `@x402/stellar` is **0**, and that package
 exports exactly three error classes (`SimulationFailedError`,
-`TrustlineMissingError`, `InsufficientBalanceError`). Nothing in 2.34.0 can
-emit a spend-cap rejection. The cause stays in the closed set because the spec
-lists it, but no rule maps to it and a test asserts that. Spec §10 asks that
-every cause be reachable by a test; for this one the honest outcome is a test
-that records the absence.
+`TrustlineMissingError`, `InsufficientBalanceError`). Nothing in the Stellar
+package emits a spend-cap rejection.
+
+The refusal exists one layer up, in `@x402/core`'s client-side spend controls:
+
+- `dist/cjs/client/index.js:672` (throw at 671) — the `allowedAssets` filter:
+  `All payment requirements were rejected by spendControls: only default assets
+  or entries in spendControls.allowedAssets are allowed. …`
+- `:717` (throw at 716) — a per-asset atomic cap:
+  `All payment requirements were rejected by spendControls.allowedAssets
+  maxAmountPerPayment. Raise the per-asset cap, …`
+- `:721` (throw at 720) — the top-level USD cap:
+  `All payment requirements were rejected by spendControls.maxAmountPerPayment
+  (…). Raise maxAmountPerPayment, …`
+
+All three are plain `Error` — the module declares no error class at all
+(`grep -n "class .*Error"` over `@x402/core/dist/cjs/client/index.js` → 0), so
+`name === "Error"` and the message is the only discriminator. The throw happens
+while requirements are being filtered, before `createPaymentPayload`, so it is
+a client exception in the sense of §2: no facilitator request is ever made.
+
+The cause is therefore reachable after all, and §9's earlier "no rule maps to
+it" is superseded. See §13 for the mapping and its version-bound text match.
 
 ## 10. The third outcome is spelled `settlement_pending`, not `pending`
 
@@ -374,10 +392,113 @@ The raw string is never lost: `evidence.facilitatorReason` carries
 
 ## 12. `auth_entry_expired` has no signature in 2.34.0 either
 
-Same situation as `spend_cap_exceeded` (§9): the cause is in the spec's closed
-set and the taxonomy table calls it retryable (
-`BUILD_SPEC.md:160` — "Auth entry ledger bound already passed |
+The cause is in the spec's closed set and the taxonomy table calls it retryable
+(`BUILD_SPEC.md:160` — "Auth entry ledger bound already passed |
 `auth_entry_expired` | yes, after re-signing"), so it keeps its row and its
 `retryable: true`. Nothing in `@x402/stellar` 2.34.0 emits a reason string that
 maps to it, so no fixture can reach it. `packages/core/test/diagnose.test.ts`
 records that as an assertion rather than inventing a code.
+
+Checked, not assumed:
+
+- `grep -rn "expired" @x402/stellar/dist/cjs` → **0** matches.
+- `grep -rn "auth_entry" @x402/stellar/dist/cjs` → **0** matches.
+- The only signature-expiration check is an **upper** bound, not a lower one:
+  `exact/facilitator/index.js:708` returns
+  `invalid_exact_stellar_signature_expiration_too_far` when
+  `expirationLedger > maxLedger + SIGNATURE_EXPIRATION_LEDGER_TOLERANCE`
+  (`:183`, tolerance `2`). A ledger bound already in the past is not rejected
+  by any branch.
+- `gatherAuthEntrySignatureStatus` (`:59`) inspects whether an entry is `scvVoid`,
+  not its ledger bound.
+- Client side, `handleSimulationResult` (`exact/client/index.js:141`, called at
+  `:305` and `:320`) type-casts
+  only the two trustline/balance messages; every other simulation failure becomes
+  `SimulationFailedError` (`dist/cjs/index.js:120`).
+
+**Candidate path, not opened:** the facilitator does return a settlement window
+(`firstValidLedger` / `lastValidLedger` / `currentLedger`), and the lens carries
+it as `Exchange.settlementWindow` (`packages/core/src/types.ts:422`) without
+reading it anywhere. A `lastValidLedger < currentLedger` comparison would be the
+one way to reach this cause from data we have. No rule reads those fields and
+no test claims the cause from them — recorded here so a later turn can decide
+whether to open it.
+
+---
+
+## 13. Client exceptions: two typed names, then one version-bound text match
+
+`@x402/stellar` 2.34.0 types exactly two throws the lens cares about:
+`TrustlineMissingError` and `InsufficientBalanceError`
+(`dist/cjs/index.js:132` and `:148`, both extending `SimulationFailedError` at
+`:120`). Both are matched by `name`, and both are raised by
+`handleSimulationResult` inside `createPaymentPayload`
+(`exact/client/index.js:305` and `:320`) — before signing.
+
+Everything else the client can refuse arrives as an untyped `Error`, so the
+only discriminator left is text. `packages/core/src/client-errors.ts` therefore
+copies one string, verbatim, with its line provenance:
+
+```
+SPEND_CONTROLS_PREFIX = "All payment requirements were rejected by spendControls"
+```
+
+**This is a deviation, and it is version-bound.** `BUILD_SPEC.md` §6's row for
+`spend_cap_exceeded` describes "Smart account rejected an over-cap transfer",
+which is an on-chain refusal; what we can actually observe in 2.34.0 is the
+client refusing a requirement before any transaction exists. The two are the
+same user-visible outcome (an amount above a cap that the client will not
+spend) and they are reported under the same cause, with the honest condition
+text ("the payment amount is above the spending cap enforced for {asset}, so
+the transfer is refused before any authorization is produced").
+
+If a future `@x402/core` rewords that sentence the match stops, and the
+exception falls through to `unknown` with `name` and `message` preserved in
+`evidence.clientExceptionName` / `clientExceptionMessage`. That is the safe
+direction: no account-level cause is asserted from a message nobody recognised.
+`packages/core/test/diagnose.test.ts` pins both directions — a spend-controls
+message maps to `spend_cap_exceeded`, and a regression test asserts that no
+input other than the two typed names can ever produce `no_trustline`.
+
+## 14. `auth_entry_mismatch` has no signature and no row in the spec either
+
+Same class as §12. `auth_entry_mismatch` is a member of the closed set
+(`BUILD_SPEC.md:90`), so it keeps a table row, but the spec's taxonomy table
+(`BUILD_SPEC.md` §6) has **no observation row** for it: no line in §6 names an
+auth-entry content mismatch. `grep -n "auth_entry" BUILD_SPEC.md` returns only
+`:89`, `:90` (the union members) and `:160` (`auth_entry_expired`'s row).
+
+The nearest SDK codes are already mapped elsewhere, and remapping them would be
+speculation:
+
+| SDK code | provenance | currently mapped to |
+|---|---|---|
+| `invalid_exact_stellar_payload_wrong_asset` | `exact/facilitator/index.js:487` | `asset_mismatch` |
+| `invalid_exact_stellar_payload_wrong_recipient` | `:495` | `facilitator_rejected` |
+| `invalid_exact_stellar_payload_wrong_amount` | `:501` | `amount_mismatch` |
+| `invalid_exact_stellar_payload_missing_payer_signature` | `:723` | `facilitator_rejected` |
+| `invalid_exact_stellar_payload_unexpected_pending_signatures` | `:729` | `facilitator_rejected` |
+
+None of them says "the auth entry does not match the payment that was sent", so
+none of them is renamed. `auth_entry_mismatch` stays unreachable and the
+reachability test records that.
+
+**Related:** `SettlementWindowInput` (`packages/core/src/types.ts:422`,
+`settlementWindow`) is carried on `Exchange` and **is not read by any rule** —
+`grep -rn settlementWindow packages/core/src` returns the type declaration
+only. The facilitator does return `settlementWindow` with
+`firstValidLedger` / `lastValidLedger` / `currentLedger`, so a
+`lastValidLedger < currentLedger` comparison would in principle be the one path
+to `auth_entry_expired`. That path is **not** opened: no rule reads those
+fields, and no test claims a cause from them. It is recorded here as the
+candidate if a later turn decides to open it.
+
+## 15. `@stellar/stellar-sdk` enters the workspace only through `probes`
+
+`packages/core/package.json` declares no dependency and imports nothing outside
+`./`; an eslint `no-restricted-imports` rule makes that structural rather than
+habitual. `@stellar/stellar-sdk` `17.5.0` is added as a direct, exactly pinned
+dependency of `packages/probes` (it was already in the lockfile as a transitive
+dependency of `@x402/stellar`), because the probes build an unsigned
+`invokeContractFunction` transaction and hand it to `simulateTransaction`. No
+XDR is assembled by hand.

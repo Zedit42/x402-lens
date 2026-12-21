@@ -107,7 +107,11 @@ describe("facilitator code table", () => {
     expect(CODE_TO_CAUSE["invalid_exact_stellar_payload_simulation_failed"]).toBe("unknown");
   });
 
-  it("has no code for spend_cap_exceeded, because 2.34.0 emits none", () => {
+  it("has no facilitator code for spend_cap_exceeded, because 2.34.0 emits none", () => {
+    // The cause is reachable, but only through a client exception: @x402/core
+    // refuses the request in spendControls and throws an untyped Error before
+    // any facilitator call. No reason string on the wire maps to it, so the
+    // code table must stay free of it (docs/SDK_NOTES.md 13).
     expect(Object.values(CODE_TO_CAUSE)).not.toContain("spend_cap_exceeded");
   });
 });

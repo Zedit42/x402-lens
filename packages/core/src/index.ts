@@ -26,6 +26,7 @@ export type {
   ProbeResults,
   Exchange,
 } from "./types.js";
+export { SPEND_CONTROLS_PREFIX, isSpendControlsRejection } from "./client-errors.js";
 export { isConditionShaped, conditionShapeViolations } from "./condition.js";
 export { compareStroops, isStroopString } from "./stroops.js";
 export {

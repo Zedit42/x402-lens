@@ -31,6 +31,19 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Core stays network-free
+        run: |
+          # eslint's no-restricted-imports refuses the modules; this catches the
+          # call sites the import list cannot see, e.g. a bare fetch() or a
+          # global Server. An empty result is the pass condition.
+          hits=$(grep -rnE 'fetch\(|new Server\(|from "node:' packages/core/src || true)
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "packages/core must not reach the network"
+            exit 1
+          fi
+          echo "core network-free: ok"
+
       - name: Typecheck
         run: pnpm typecheck
 
