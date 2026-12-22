@@ -635,12 +635,12 @@ scanned with the same CRC16-checked strkey rule the commit hook uses
 (`scripts/secret-scan.mjs` exports the check from `packages/core/src/strkey.ts`):
 
 ```
-history scan: objects=363 blobs_scanned=216 skipped_large_or_missing=0 findings=0
+history scan: objects=482 blobs_scanned=284 skipped_large_or_missing=0 findings=0
 ```
 
 No Stellar secret seed, private key block, AWS key, GitHub token, Slack token or
-`sk-…` key in any of the 216 blobs across the 20 commits, re-run immediately
-before the push that added the demo recording. The first scan, before the first
+`sk-…` key in any of the 284 blobs across every commit, re-run immediately before
+the push that added the public web explorer. The first scan, before the first
 push, counted every object rather than only blobs (317 objects, same zero
 findings). `.env`, `*.sqlite`,
 `*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed —
