@@ -16,6 +16,7 @@ pnpm verify                                    # format, lint, typecheck, test, 
 ```
 
 Demo video: _placeholder — link to be added when the recording is published._
+(`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
 See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
 `@x402/stellar` 2.34.0. CI runs on GitHub Actions
 ([run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712),
@@ -546,3 +547,22 @@ empty.
 `pnpm verify` never touches the network: the scenario tests and the probe tests
 read recorded fixtures, and the only network-capable commands (`capture`,
 `bench --live`, `X402_LENS_LIVE=1`) are opt-in and off in CI.
+
+## Recording the demo
+
+The demo video is a build artefact, not a committed file. One command records
+all five segments and composites them:
+
+```bash
+pnpm install
+pnpm -C demo record
+```
+
+It needs `vhs` (`brew install vhs`) for the four terminal segments, `ffmpeg` for
+the composite, and Chromium for Playwright (`pnpm -C demo exec playwright
+install chromium`), which records the explorer and renders the caption cards.
+
+Output: `demo/out/x402-lens-demo.mp4`, **1920×1080, H.264, about 73 s, no audio**
+— the video is captioned with short English sentences, not narrated. The
+segments, the tape files and the per-segment commands are in
+[`demo/README.md`](demo/README.md); `demo/out/` is in `.gitignore`.
