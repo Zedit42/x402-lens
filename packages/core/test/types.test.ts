@@ -5,8 +5,10 @@ import {
   STAGES,
   conditionShapeViolations,
   containsStellarSecretSeed,
+  encodeContractStrkey,
   findSeedPaths,
   isConditionShaped,
+  isContractStrkey,
   isStellarSecretSeed,
   type Cause,
   type Diagnosis,
@@ -196,5 +198,33 @@ describe("strkey seed detection", () => {
   it("reports the path of a seed and never the value", () => {
     const findings = findSeedPaths({ a: { b: "plain" } });
     expect(findings).toEqual([]);
+  });
+});
+
+describe("contract strkeys", () => {
+  // The known contract id below is the USDC asset contract @x402/stellar 2.34.0
+  // uses on testnet as the default asset. Its raw XDR ScAddress rendered as
+  // base64 begins AAAAAVBF..., which is NOT an address: showing that to a user
+  // would name a different asset.
+  const USDC_TESTNET = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+  const RAW = "5045cd5ec0729a768fd5ad02505852df4f028dce830e5ac52209ba48483b2f01";
+
+  it("encodes the 32-byte payload to the canonical C... strkey", () => {
+    const payload = Uint8Array.from(Buffer.from(RAW, "hex"));
+    expect(encodeContractStrkey(payload)).toBe(USDC_TESTNET);
+  });
+
+  it("produces a strkey its own validator accepts, and rejects a tampered one", () => {
+    expect(isContractStrkey(USDC_TESTNET)).toBe(true);
+    const tampered = `${USDC_TESTNET.slice(0, 55)}${USDC_TESTNET.endsWith("A") ? "B" : "A"}`;
+    expect(isContractStrkey(tampered)).toBe(false);
+    expect(isContractStrkey("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")).toBe(
+      false,
+    );
+  });
+
+  it("refuses a payload that is not 32 bytes", () => {
+    expect(() => encodeContractStrkey(new Uint8Array(31))).toThrow("32 bytes");
+    expect(() => encodeContractStrkey(new Uint8Array(33))).toThrow("32 bytes");
   });
 });

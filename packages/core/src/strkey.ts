@@ -75,6 +75,77 @@ export function isStellarSecretSeed(candidate: string): boolean {
   return crc16xmodem(payload) === checksum && payload[0] === 0x90;
 }
 
+/** Stellar strkey version bytes. A contract id is 0x02 << 3 = 0x10. */
+const CONTRACT_VERSION_BYTE = 0x10;
+
+/** Base32 encode of raw bytes, no padding, the form strkeys use. */
+function base32Encode(bytes: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let out = "";
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      out += BASE32_ALPHABET[(value >>> (bits - 5)) & 31] ?? "";
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    out += BASE32_ALPHABET[(value << (5 - bits)) & 31] ?? "";
+  }
+  return out;
+}
+
+/**
+ * Encodes a 32-byte contract id as its canonical `C…` strkey.
+ *
+ * A Soroban contract address is a 32-byte payload behind version byte 0x02
+ * (0x02 << 3 = 0x10) with a little-endian CRC16/XMODEM checksum, base32-encoded
+ * without padding — the same construction `StrKey.encodeContract` produces in
+ * @stellar/stellar-sdk. A raw XDR `SCAddress` rendered as base64 is NOT a
+ * contract address and must never be shown to a user as one: it would name a
+ * different asset.
+ *
+ * @param payload - Exactly 32 bytes.
+ * @returns The `C…` strkey.
+ * @throws When the payload is not 32 bytes.
+ */
+export function encodeContractStrkey(payload: Uint8Array): string {
+  if (payload.length !== 32) {
+    throw new Error(`a contract id is 32 bytes, got ${String(payload.length)}`);
+  }
+  const withVersion = new Uint8Array(33);
+  withVersion[0] = CONTRACT_VERSION_BYTE;
+  withVersion.set(payload, 1);
+  const checksum = crc16xmodem(withVersion);
+  const full = new Uint8Array(35);
+  full.set(withVersion, 0);
+  full[33] = checksum & 0xff;
+  full[34] = (checksum >> 8) & 0xff;
+  return base32Encode(full);
+}
+
+/**
+ * Whether a candidate is a well-formed Stellar contract strkey.
+ *
+ * @param candidate - One token, no surrounding text.
+ * @returns True only for a 56-character `C…` strkey whose version byte and
+ * CRC16 both check out.
+ */
+export function isContractStrkey(candidate: string): boolean {
+  if (candidate.length !== 56 || !candidate.startsWith("C")) {
+    return false;
+  }
+  const decoded = base32Decode(candidate);
+  if (decoded === null || decoded.length !== 35) {
+    return false;
+  }
+  const body = decoded.subarray(0, 33);
+  const checksum = (decoded[33] ?? 0) | ((decoded[34] ?? 0) << 8);
+  return crc16xmodem(body) === checksum && body[0] === CONTRACT_VERSION_BYTE;
+}
+
 /** Every seed-shaped token in a string, as matches, never as values. */
 const SEED_CANDIDATE = /\bS[A-Z2-7]{55}\b/g;
 

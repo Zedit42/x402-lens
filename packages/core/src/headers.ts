@@ -10,8 +10,11 @@
  * emitted by the resource server, not by anything in this repository
  * (`@x402/core` 2.34.0 `dist/cjs/http/index.js:1270` builds it).
  *
- * Nothing here parses HTML or evaluates anything: the value is base64 JSON and
- * is decoded with `Buffer`, then only known fields are read off it.
+ * Nothing here parses HTML or evaluates anything: the value is base64 JSON,
+ * decoded with `globalThis.atob` where it exists (every target browser and Node
+ * 18+) and with `Buffer` as a fallback, and then only known fields are read off
+ * it. The decode is portable on purpose: the public web explorer calls this
+ * function in a browser, where `Buffer` does not exist.
  */
 
 /** The x402 v2 header name. */
@@ -84,6 +87,30 @@ function lookup(headers: HeaderBag, name: string): string | null {
   return null;
 }
 
+/**
+ * Decodes a base64 string to text without assuming Node.
+ *
+ * `globalThis.atob` is present in Node 18+ and in every target browser; `Buffer`
+ * is the fallback for a Node build with a stubbed global. When neither exists
+ * the error says so rather than failing later with a confusing one.
+ */
+function decodeBase64ToText(value: string): string {
+  const atobFn = (globalThis as { atob?: (input: string) => string }).atob;
+  if (typeof atobFn === "function") {
+    const binary = atobFn(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  }
+  const bufferCtor = (globalThis as { Buffer?: typeof Buffer }).Buffer;
+  if (bufferCtor !== undefined) {
+    return bufferCtor.from(value, "base64").toString("utf8");
+  }
+  throw new Error("no base64 decoder available: neither atob nor Buffer is defined");
+}
+
 /** Reads a string field off the decoded receipt, or null. */
 function field(source: Record<string, unknown>, key: string): string | null {
   const value = source[key];
@@ -111,7 +138,7 @@ export function readPaymentResponseHeader(headers: HeaderBag): PaymentResponseHe
     }
     let decoded: unknown;
     try {
-      decoded = JSON.parse(Buffer.from(trimmed, "base64").toString("utf8"));
+      decoded = JSON.parse(decodeBase64ToText(trimmed));
     } catch (error) {
       return {
         present: true,

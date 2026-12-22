@@ -98,3 +98,55 @@ describe("reading the payment response header", () => {
     expect(PAYMENT_RESPONSE_HEADER_V1).toBe("X-PAYMENT-RESPONSE");
   });
 });
+
+describe("the portable base64 path", () => {
+  it("decodes a known PAYMENT-RESPONSE receipt with atob, with Buffer out of the way", () => {
+    // The public web explorer calls this in a browser, where `Buffer` does not
+    // exist. The decoder must therefore work off `globalThis.atob` alone.
+    const value = receipt(SETTLED);
+    const saved = globalThis.Buffer;
+    try {
+      (globalThis as { Buffer?: unknown }).Buffer = undefined;
+      const reading = readPaymentResponseHeader({ [PAYMENT_RESPONSE_HEADER]: value });
+      expect(reading.present).toBe(true);
+      expect(reading.receipt?.success).toBe(true);
+      expect(reading.receipt?.transaction).toBe(SETTLED.transaction);
+      expect(reading.receipt?.amount).toBe("100000");
+      expect(reading.problem).toBeNull();
+    } finally {
+      (globalThis as { Buffer?: unknown }).Buffer = saved;
+    }
+  });
+
+  it("rejects malformed base64 on the atob path and keeps the header present", () => {
+    const saved = globalThis.Buffer;
+    try {
+      (globalThis as { Buffer?: unknown }).Buffer = undefined;
+      const reading = readPaymentResponseHeader({ [PAYMENT_RESPONSE_HEADER]: "!!!not base64!!!" });
+      expect(reading.present).toBe(true);
+      expect(reading.receipt).toBeNull();
+      expect(reading.problem).toContain("not base64 JSON");
+    } finally {
+      (globalThis as { Buffer?: unknown }).Buffer = saved;
+    }
+  });
+
+  it("throws a clear error when neither atob nor Buffer exists", () => {
+    const savedAtob = globalThis.atob;
+    const savedBuffer = globalThis.Buffer;
+    const value = receipt(SETTLED);
+    try {
+      (globalThis as { atob?: unknown }).atob = undefined;
+      (globalThis as { Buffer?: unknown }).Buffer = undefined;
+      const reading = readPaymentResponseHeader({ [PAYMENT_RESPONSE_HEADER]: value });
+      // The guard throws inside the decode, and the throw is reported as a
+      // problem on a still-present header rather than escaping the function.
+      expect(reading.present).toBe(true);
+      expect(reading.receipt).toBeNull();
+      expect(reading.problem).toContain("no base64 decoder available");
+    } finally {
+      (globalThis as { atob?: unknown }).atob = savedAtob;
+      (globalThis as { Buffer?: unknown }).Buffer = savedBuffer;
+    }
+  });
+});

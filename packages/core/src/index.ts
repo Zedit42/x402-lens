@@ -45,7 +45,9 @@ export { compareStroops, isStroopString } from "./stroops.js";
 export {
   containsStellarSecretSeed,
   crc16xmodem,
+  encodeContractStrkey,
   findSeedPaths,
+  isContractStrkey,
   isStellarSecretSeed,
 } from "./strkey.js";
 export type { SeedFinding } from "./strkey.js";
