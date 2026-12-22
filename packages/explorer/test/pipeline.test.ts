@@ -38,6 +38,10 @@ describe("pipelineFor", () => {
     const views = pipelineFor(
       makeDiagnosis({ stage: "deliver", outcome: "ok", cause: null, retryable: false }),
     );
+    // A payment that went through has no failing stage and no stopped stage:
+    // reporting one would tell a reader that a settled payment broke somewhere.
+    expect(views.some((view) => view.isFailingStage)).toBe(false);
+    expect(views.some((view) => view.isStoppedStage)).toBe(false);
     expect(views.map((view) => view.status)).toEqual(["ok", "ok", "ok", "ok", "ok", "ok"]);
   });
 });

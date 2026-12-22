@@ -110,6 +110,27 @@ describe("renderTrace", () => {
     expect(html).toContain("Failing stage: <strong>verify</strong>");
   });
 
+  it("says a pending payment stopped, not failed, and says nothing for a settled one", () => {
+    const pending = renderTrace("x402:p", [
+      attempt(1, {
+        outcome: "settlement_pending",
+        cause: "settlement_pending",
+        stage: "confirm",
+        transaction: SAMPLE_HASH,
+      }),
+    ]);
+    expect(pending).toContain("Stopped at stage: <strong>confirm</strong> (pending)");
+    expect(pending).not.toContain("Failing stage");
+
+    const settled = renderTrace("x402:ok", [
+      attempt(1, { stage: "confirm", outcome: "ok", cause: null, retryable: false }),
+    ]);
+    // A payment that went through did not fail anywhere: the detail view must
+    // not accuse a stage of failing just because the payment reached it.
+    expect(settled).not.toContain("Failing stage");
+    expect(settled).not.toContain("Stopped at stage");
+  });
+
   it("warns visibly when the trace was correlated by parameters alone", () => {
     const weak = makeDiagnosis({
       evidence: { ...makeDiagnosis().evidence, traceCorrelation: "parameters" },

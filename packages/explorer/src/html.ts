@@ -244,13 +244,19 @@ function attemptSection(attempt: StoredAttempt, isNewest: boolean): string {
       ? `<p class="note">No transaction hash was broadcast, so there is no stellar.expert link.</p>`
       : `<p><a href="${escapeHtml(explorer)}" rel="noreferrer noopener">${escapeHtml(explorer)}</a></p>`;
 
-  const failedStage = pipelineFor(d).find((view) => view.isFailingStage);
+  const stopped = pipelineFor(d).find((view) => view.isStoppedStage);
 
   return `<h2>Attempt ${String(attempt.sequence)}${isNewest ? " (newest)" : ""} · ${escapeHtml(attempt.recordedAt)}</h2>
 <p class="lead">${badge(outcomeLabel(d.outcome), outcomeKind(d.outcome))} ${badge(retryableLabel(d.retryable), d.retryable ? "pending" : "unknown")}</p>
 <p class="note">stage reached: ${escapeHtml(d.stage)} · cause: ${escapeHtml(d.cause ?? "— (no failure reason)")}</p>
 <ul class="pipeline">${stages}</ul>
-${failedStage === undefined ? "" : `<p class="note">Failing stage: <strong>${escapeHtml(failedStage.stage)}</strong> (${escapeHtml(failedStage.status)})</p>`}
+${
+  stopped === undefined
+    ? ""
+    : `<p class="note">${
+        stopped.status === "pending" ? "Stopped at stage" : "Failing stage"
+      }: <strong>${escapeHtml(stopped.stage)}</strong> (${escapeHtml(stopped.status)})</p>`
+}
 <h3>condition</h3>
 ${conditionBlock(d)}
 <h3>evidence</h3>

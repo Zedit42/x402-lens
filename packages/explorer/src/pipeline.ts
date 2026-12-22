@@ -22,8 +22,16 @@ export interface StageView {
   position: number;
   /** Status as the UI shows it. */
   status: StageStatus;
-  /** Whether the payment stopped here. */
+  /** Whether this stage actually failed: the payment reached it and its outcome is `failed`. */
   isFailingStage: boolean;
+  /**
+   * Whether the payment stopped here for some reason other than success.
+   *
+   * True for a failed stage and for a pending one, false for a stage that came
+   * back `ok`. A payment that went through has no stage to warn about, so a
+   * settled diagnosis has no stopped stage at all.
+   */
+  isStoppedStage: boolean;
 }
 
 /** Maps a diagnosis outcome onto the status the stage it reached carries. */
@@ -50,14 +58,20 @@ function statusFor(outcome: Outcome): StageStatus {
 export function pipelineFor(diagnosis: Diagnosis): StageView[] {
   const reachedIndex = STAGES.indexOf(diagnosis.stage);
   return STAGES.map((stage, index) => {
-    const isFailingStage = index === reachedIndex;
     const status: StageStatus =
       index < reachedIndex
         ? "ok"
         : index > reachedIndex
           ? "not_reached"
           : statusFor(diagnosis.outcome);
-    return { stage, position: index + 1, status, isFailingStage };
+    const reached = index === reachedIndex;
+    return {
+      stage,
+      position: index + 1,
+      status,
+      isFailingStage: reached && status === "failed",
+      isStoppedStage: reached && status !== "ok",
+    };
   });
 }
 
