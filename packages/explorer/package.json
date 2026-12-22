@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@x402-lens/core": "workspace:*",
+    "@x402-lens/ui": "workspace:*",
     "better-sqlite3": "13.2.0"
   },
   "devDependencies": {

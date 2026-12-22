@@ -15,12 +15,26 @@ import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SRC = join(here, "..", "src");
+/**
+ * The shared renderer this package now delegates to.
+ *
+ * The formatting, the six-stage pipeline and the markup shell live in
+ * `@x402-lens/ui` so the public web explorer renders the same picture. The
+ * guarantees below are about what the explorer SHOWS, so the scan covers the
+ * shared package's source too: a `Number()` or an `innerHTML` moved there would
+ * still reach the page.
+ */
+const SHARED = join(here, "..", "..", "ui", "src");
 
-/** Every source file in the package, concatenated. */
+/** Every source file in the package and its shared renderer, concatenated. */
 function allSource(): string {
-  return readdirSync(SRC)
-    .filter((name) => name.endsWith(".ts"))
-    .map((name) => readFileSync(join(SRC, name), "utf8"))
+  return [SRC, SHARED]
+    .flatMap((dir) =>
+      readdirSync(dir)
+        .filter((name) => name.endsWith(".ts"))
+        .sort()
+        .map((name) => readFileSync(join(dir, name), "utf8")),
+    )
     .join("\n");
 }
 

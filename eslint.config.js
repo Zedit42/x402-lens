@@ -233,6 +233,167 @@ export default tseslint.config(
     },
   },
   {
+    // The shared render package: strings only. It is the stylesheet, the stroop
+    // formatter and the six-stage pipeline that both UIs draw from, so it must
+    // carry no I/O, no signing path and no numeric conversion of an amount, the
+    // same constraints the explorer itself is held to.
+    files: ["packages/ui/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@x402/stellar",
+              message: "packages/ui renders strings: it must not import a signing package.",
+            },
+            {
+              name: "@x402/core",
+              message: "packages/ui must not import the x402 runtime.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message: "packages/ui must not import the Stellar SDK: Keypair signs.",
+            },
+            {
+              name: "@x402-lens/example-broken",
+              message: "packages/ui must not import examples/broken: it signs.",
+            },
+            { name: "node:http", message: "packages/ui makes no outbound request." },
+            { name: "node:https", message: "packages/ui makes no outbound request." },
+            { name: "undici", message: "packages/ui makes no outbound request." },
+            { name: "axios", message: "packages/ui makes no outbound request." },
+            { name: "node-fetch", message: "packages/ui makes no outbound request." },
+          ],
+          patterns: [
+            {
+              group: ["@x402/*", "@stellar/*"],
+              message: "packages/ui must not import a signing or runtime package.",
+            },
+            {
+              group: ["**/examples/*"],
+              message: "packages/ui must not import examples/broken: it signs.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "Assigning HTML from a string is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: "insertAdjacentHTML is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.name='Number']",
+          message: "No numeric conversion in the shared UI: amounts stay stroop strings.",
+        },
+        {
+          selector: "CallExpression[callee.name=/^parse(Int|Float)$/]",
+          message: "No numeric conversion in the shared UI: amounts stay stroop strings.",
+        },
+      ],
+    },
+  },
+  {
+    // The public web explorer is a static page that reads a transaction from
+    // public Horizon and renders it. It reads; it never signs and never
+    // submits, and it must not be able to build markup out of a string that
+    // was not escaped, or turn an amount into a number.
+    files: ["apps/web/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@x402/stellar",
+              message: "apps/web is a viewer: it must not import a signing package.",
+            },
+            {
+              name: "@x402/core",
+              message: "apps/web must not import the x402 runtime.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message: "apps/web must not import the Stellar SDK: Keypair signs and it is heavy.",
+            },
+            {
+              name: "@stellar/stellar-base",
+              message: "apps/web must not import Stellar signing primitives.",
+            },
+            {
+              name: "@x402-lens/example-broken",
+              message: "apps/web must not import examples/broken: it signs.",
+            },
+            {
+              name: "@x402-lens/mcp",
+              message: "apps/web must not import the MCP surface.",
+            },
+            {
+              name: "@x402-lens/store",
+              message: "apps/web has no database: it reads a transaction from Horizon.",
+            },
+            { name: "node:http", message: "apps/web makes no request from node." },
+            { name: "node:https", message: "apps/web makes no request from node." },
+            { name: "node:net", message: "apps/web makes no request from node." },
+            { name: "undici", message: "apps/web uses fetch, not a second HTTP client." },
+            { name: "axios", message: "apps/web uses fetch, not a second HTTP client." },
+            { name: "node-fetch", message: "apps/web uses fetch, not a second HTTP client." },
+          ],
+          patterns: [
+            {
+              group: ["@x402/*", "@stellar/*"],
+              message: "apps/web must not import a signing or runtime package.",
+            },
+            {
+              group: ["**/examples/*"],
+              message: "apps/web must not import examples/broken: it signs.",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "Property[key.name='dangerouslySetInnerHTML']",
+          message: "dangerouslySetInnerHTML is banned in this repository (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "MemberExpression[property.name=/^(innerHTML|outerHTML)$/]",
+          message: "Assigning HTML from a string is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.property.name='insertAdjacentHTML']",
+          message: "insertAdjacentHTML is banned; use escapeHtml (BUILD_SPEC.md:194).",
+        },
+        {
+          selector: "CallExpression[callee.name='Number']",
+          message: "No numeric conversion in apps/web: amounts stay stroop strings.",
+        },
+        {
+          selector: "CallExpression[callee.name=/^parse(Int|Float)$/]",
+          message: "No numeric conversion in apps/web: amounts stay stroop strings.",
+        },
+      ],
+    },
+  },
+  {
     // Nothing under packages/ may import the examples. The examples can sign —
     // they are the only place in the repo that can — and a signing path that
     // reaches the engine, the probes, the MCP surface or the store would break

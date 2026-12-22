@@ -18,7 +18,8 @@ export {
 } from "./format.js";
 export { pipelineFor, stageStatuses } from "./pipeline.js";
 export type { StageStatus, StageView } from "./pipeline.js";
-export { outcomeLabel, retryableLabel, renderList, renderTrace, renderNotFound } from "./html.js";
+export { renderList, renderTrace, renderNotFound } from "./html.js";
+export { outcomeLabel, retryableLabel } from "@x402-lens/ui";
 export { StoreReader, StoreReadError, READABLE_SCHEMA_VERSION } from "./store-reader.js";
 export type { ListedTrace } from "./store-reader.js";
 export { startExplorer, bindHost, LOOPBACK_HOST, FILTERABLE_OUTCOMES } from "./server.js";

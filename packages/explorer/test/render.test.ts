@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { outcomeLabel, renderList, renderTrace, retryableLabel } from "../src/html.js";
+import { outcomeLabel, retryableLabel } from "../src/index.js";
+import { renderList, renderTrace } from "../src/html.js";
 import { makeDiagnosis, SAMPLE_HASH } from "./helpers/diagnosis.js";
 
 /** One attempt, as the store hands it back. */
