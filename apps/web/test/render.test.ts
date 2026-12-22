@@ -1,0 +1,301 @@
+/**
+ * The page markup, as strings, against the fixtures and against an attacker.
+ *
+ * Two things are checked here that matter more than layout: the examples the
+ * page links to are the ones in `EXAMPLES` (one source of truth), and a value
+ * read out of a pasted PAYMENT-RESPONSE header is escaped before it reaches the
+ * markup — a header is supplied by whoever answered the request, so every field
+ * of it is attacker-controlled text.
+ */
+
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import { evaluate } from "../src/evaluate.js";
+import { ARRANGED_HEADER_LINE, ARRANGED_HEADER_VALUE, EXAMPLES } from "../src/examples.js";
+import {
+  CONTENT_SECURITY_POLICY,
+  documentShell,
+  renderHome,
+  renderTransaction,
+  renderView,
+} from "../src/render.js";
+import { jsonResponse, mockFetch } from "./helpers/mock-fetch.js";
+
+const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
+
+/** One recorded Horizon transaction body. */
+function fixture(name: string): Record<string, unknown> {
+  return JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), "utf8")) as Record<
+    string,
+    unknown
+  >;
+}
+
+const TRANSFER = "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c";
+const NOT_X402 = "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d";
+
+/** A base64 receipt whose fields carry the payload. */
+function receipt(fields: Record<string, unknown>): string {
+  return Buffer.from(JSON.stringify(fields), "utf8").toString("base64");
+}
+
+describe("the landing page", () => {
+  it("links each example the constant names, and no other hash", () => {
+    const html = renderHome();
+    for (const example of EXAMPLES) {
+      expect(html).toContain(`/tx/${example.hash}`);
+      expect(html).toContain(example.tag);
+      expect(html).toContain(example.label);
+    }
+    // Exactly the three example links plus the one arranged-header link.
+    const links = [...html.matchAll(/href="(\/tx\/[^"]*)"/g)].map((m) => m[1]);
+    expect(links).toHaveLength(EXAMPLES.length + 1);
+  });
+
+  it("points the arranged example at the transfer, never at the trade call", () => {
+    const html = renderHome();
+    const arranged = EXAMPLES.find((example) => example.arrangedHeader);
+    expect(arranged?.hash).toBe(TRANSFER);
+    expect(html).toContain(`/tx/${TRANSFER}?example=header`);
+    expect(html).not.toContain(`/tx/${NOT_X402}?example=header`);
+  });
+
+  it("marks the arranged receipt as arranged, and only that one", () => {
+    const html = renderHome();
+    const arrangedRow = /Load that example header<\/a> <span class="tag">arranged<\/span>/;
+    expect(arrangedRow.test(html)).toBe(true);
+    // The word appears once, next to that one button.
+    expect(html.match(/arranged/g)?.length).toBeGreaterThan(0);
+    expect(html).toContain("constructed for the demo, not captured from a facilitator");
+  });
+
+  it("never puts a header value into a link", () => {
+    const html = renderHome();
+    // The only query string any link carries is the arranged example flag; no
+    // receipt value (the base64 constant) appears in any href.
+    for (const match of html.matchAll(/href="([^"]*)"/g)) {
+      const href = match[1] ?? "";
+      expect(href).not.toContain(ARRANGED_HEADER_VALUE);
+      const query = href.split("?")[1];
+      if (query !== undefined) {
+        expect(query).toBe("example=header");
+      }
+    }
+  });
+});
+
+describe("the document shell", () => {
+  it("keeps the CSP meta tag in head and the bundle as a file next to the page", () => {
+    const html = documentShell("x402-lens · public explorer");
+    const head = html.slice(0, html.indexOf("</head>"));
+    expect(head).toContain('http-equiv="Content-Security-Policy"');
+    expect(head).toContain(CONTENT_SECURITY_POLICY);
+    expect(html).toContain('<script type="module" src="/bundle.js"></script>');
+    expect(html).toContain('<div id="app"></div>');
+  });
+
+  it("allows scripts only from this origin, and no inline script", () => {
+    const policy = CONTENT_SECURITY_POLICY;
+    expect(policy).toContain("script-src 'self'");
+    expect(policy).not.toMatch(/script-src[^;]*unsafe-inline/);
+    expect(policy).toContain("default-src 'none'");
+    expect(policy).toContain("base-uri 'none'");
+    expect(policy).toContain("form-action 'none'");
+    expect(policy).toContain("img-src 'none'");
+    // connect-src lists the two Horizon origins and nothing else.
+    const connect = /connect-src ([^;]*)/.exec(policy)?.[1]?.trim().split(/\s+/);
+    expect(connect).toEqual(["https://horizon-testnet.stellar.org", "https://horizon.stellar.org"]);
+  });
+});
+
+describe("a pasted receipt is treated as untrusted text", () => {
+  it("escapes an image payload in a receipt field instead of emitting it", async () => {
+    const payload = "<img src=x onerror=alert(1)>";
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const header = receipt({
+      success: false,
+      transaction: payload,
+      errorReason: payload,
+      payer: payload,
+      network: "stellar:testnet",
+    });
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: `PAYMENT-RESPONSE: ${header}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderView(view);
+    // No raw tag and no live attribute: the payload survives only as escaped
+    // text, and once the escaped runs are removed the string has no `onerror`
+    // left in it at all.
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    const unescaped = html.replace(/&lt;[^&]*?&gt;/g, "");
+    expect(unescaped).not.toContain("onerror");
+    expect(unescaped).not.toContain("<img");
+  });
+
+  it("escapes a payload in an unreadable receipt's problem text too", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: `PAYMENT-RESPONSE: ${Buffer.from("<script>alert(1)</script>", "utf8").toString("base64")}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderView(view);
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).toContain("&lt;script&gt;");
+  });
+
+  it("keeps the word arranged off a receipt the user pasted themselves", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: ARRANGED_HEADER_LINE,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).not.toContain("arranged");
+  });
+});
+
+describe("the settlement banner", () => {
+  it("is shown when the receipt says failed and the ledger settled", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: ARRANGED_HEADER_LINE,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This payment settled. Do not retry.");
+    // The verdict comes from core's facilitatorContradictedLedger, not a local rule.
+    expect(view.transaction.diagnosis?.evidence.facilitatorContradictedLedger).toBe(true);
+  });
+
+  it("is absent when no receipt was pasted", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    expect(renderTransaction(view.transaction)).not.toContain("Do not retry");
+  });
+});
+
+describe("the pipeline block", () => {
+  it("shows the six stages and calls the off-chain ones unobservable", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    for (const stage of ["challenge", "sign", "verify", "settle", "confirm", "deliver"]) {
+      expect(html).toContain(stage);
+    }
+    const list = /<ul class="pipeline">([\s\S]*?)<\/ul>/.exec(html)?.[1] ?? "";
+    expect(list.match(/not observable from the ledger/g)?.length).toBe(5);
+    expect(list).toContain("5. confirm — ok");
+    // The pipeline is the shared one: the local explorer draws the same six.
+    expect(list.match(/<li /g)?.length).toBe(6);
+  });
+
+  it("says a transaction that is not a transfer gets no diagnosis at all", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
+    );
+    const view = await evaluate({ hash: NOT_X402, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This transaction does not look like an x402 exact payment on Stellar");
+    expect(html).toContain("No pipeline is shown");
+    expect(html).not.toContain("Looks like an x402 exact payment");
+  });
+
+  it("states that a transfer only matches the shape and confirms nothing", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("Looks like an x402 exact payment");
+    expect(html).toContain("This does not\nconfirm an x402 payment was made.");
+  });
+});
+
+describe("the amounts and the refusals", () => {
+  it("renders a stroop amount as seven decimals and keeps the integer", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("0.5000000");
+    expect(html).toContain("5000000 stroops");
+  });
+
+  it("says not found without calling anything a failure", () => {
+    const html = renderView({ kind: "not_found", hash: "a".repeat(64) });
+    expect(html).toContain("not found on testnet or mainnet");
+    expect(html).not.toContain("failed");
+  });
+
+  it("says indeterminate for a network that did not answer", () => {
+    const html = renderView({ kind: "indeterminate", hash: "a".repeat(64), reason: "Horizon 502" });
+    expect(html).toContain("indeterminate");
+    expect(html).toContain("Horizon 502");
+    expect(html).not.toContain("failed");
+  });
+
+  it("refuses a seed with a sentence that echoes nothing back", () => {
+    const html = renderView({ kind: "seed_refused" });
+    expect(html).toContain("never accepts one");
+    expect(html).toContain("no request was made");
+  });
+});

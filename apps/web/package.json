@@ -1,0 +1,22 @@
+{
+  "name": "@x402-lens/web",
+  "version": "0.0.0",
+  "description": "The public, static web explorer: paste a Stellar transaction hash, see the same six-stage pipeline the local explorer shows. Runs entirely in the browser against public Horizon.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsx build.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@x402-lens/core": "workspace:*",
+    "@x402-lens/ui": "workspace:*"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "tsx": "4.23.16"
+  }
+}

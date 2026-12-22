@@ -311,7 +311,10 @@ export default tseslint.config(
     // public Horizon and renders it. It reads; it never signs and never
     // submits, and it must not be able to build markup out of a string that
     // was not escaped, or turn an amount into a number.
-    files: ["apps/web/**/*.ts"],
+    // `src` only: the build script and the tests are Node-side and legitimately
+    // read the filesystem, and they never reach the bundle. They get their own
+    // block below with only the signing/network import bans.
+    files: ["apps/web/src/**/*.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -389,6 +392,51 @@ export default tseslint.config(
         {
           selector: "CallExpression[callee.name=/^parse(Int|Float)$/]",
           message: "No numeric conversion in apps/web: amounts stay stroop strings.",
+        },
+      ],
+    },
+  },
+  {
+    // The build script and the tests for apps/web run in Node: they read the
+    // fixture files and write `dist/`. Filesystem and path modules are theirs to
+    // use; what they must not do is pull a signing package or reach a network
+    // from module scope, which is the same line the browser code holds to.
+    files: ["apps/web/build.ts", "apps/web/test/**/*.ts", "apps/web/*.config.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@x402/stellar",
+              message: "apps/web must not import a signing package.",
+            },
+            {
+              name: "@x402/core",
+              message: "apps/web must not import the x402 runtime.",
+            },
+            {
+              name: "@stellar/stellar-sdk",
+              message: "apps/web must not import the Stellar SDK: Keypair signs.",
+            },
+            {
+              name: "@x402-lens/example-broken",
+              message: "apps/web must not import examples/broken: it signs.",
+            },
+            { name: "undici", message: "apps/web uses fetch, not a second HTTP client." },
+            { name: "axios", message: "apps/web uses fetch, not a second HTTP client." },
+            { name: "node-fetch", message: "apps/web uses fetch, not a second HTTP client." },
+          ],
+          patterns: [
+            {
+              group: ["@x402/*", "@stellar/*"],
+              message: "apps/web must not import a signing or runtime package.",
+            },
+            {
+              group: ["**/examples/*"],
+              message: "apps/web must not import examples/broken: it signs.",
+            },
+          ],
         },
       ],
     },
