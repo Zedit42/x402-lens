@@ -23,6 +23,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Native module is usable
+        # Run from packages/store, where the dependency is declared: pnpm keeps
+        # the tree strict, so `better-sqlite3` is not resolvable from the root.
+        working-directory: packages/store
         run: |
           # better-sqlite3 ships a prebuilt binary for linux-x64 in its
           # prebuilds/ directory (13.2.0 ships eight platforms). This asserts the
