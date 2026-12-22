@@ -10,37 +10,96 @@ import { describe, expect, it } from "vitest";
 
 import { diagnose, readPaymentResponseHeader } from "@x402-lens/core";
 
-import { exchangeFromFixture, readFixture, SCENARIOS, type Scenario } from "../src/fixtures.js";
+import {
+  exchangeFromFixture,
+  readFixture,
+  RECONCILED_SCENARIO,
+  SCENARIOS,
+  type Scenario,
+} from "../src/fixtures.js";
 
-const EXPECTED: Record<Scenario, string | null> = {
-  "missing-trustline": "no_trustline",
-  "insufficient-balance": "insufficient_balance",
-  "no-payment-response": "payment_response_missing",
+/** The three scenarios the spec asks the demo to show, one cause each. */
+const FAILING: ReadonlyArray<{ scenario: Scenario; cause: string }> = [
+  { scenario: "missing-trustline", cause: "no_trustline" },
+  { scenario: "insufficient-balance", cause: "insufficient_balance" },
+  { scenario: "no-payment-response", cause: "payment_response_missing" },
+];
+
+/** Where each fixture came from, and whether that is a real testnet capture. */
+const ORIGIN: Record<Scenario, { source: string; realTestnet: boolean }> = {
+  "missing-trustline": { source: "testnet", realTestnet: true },
+  "insufficient-balance": { source: "testnet", realTestnet: true },
+  "no-payment-response": { source: "stub-resource-server", realTestnet: false },
+  "ledger-success-facilitator-failed": { source: "arranged-ledger-lookup", realTestnet: false },
 };
 
-describe("the three scenarios, from their recorded fixtures", () => {
+describe("the three broken scenarios, from their recorded fixtures", () => {
   for (const scenario of SCENARIOS) {
-    it(`${scenario} diagnoses as ${String(EXPECTED[scenario])}`, async () => {
+    it(`${scenario} says where it came from`, () => {
+      const fixture = readFixture(scenario);
+      expect(fixture.source).toBe(ORIGIN[scenario].source);
+      expect(fixture.realTestnet).toBe(ORIGIN[scenario].realTestnet);
+      expect(fixture.scenario).toBe(scenario);
+      expect(fixture.summary.length).toBeGreaterThan(40);
+    });
+  }
+
+  for (const { scenario, cause } of FAILING) {
+    it(`${scenario} diagnoses as ${cause}`, async () => {
       const fixture = readFixture(scenario);
       const diagnosis = await diagnose(exchangeFromFixture(fixture));
       expect(diagnosis.outcome).toBe("failed");
-      expect(diagnosis.cause).toBe(EXPECTED[scenario]);
+      expect(diagnosis.cause).toBe(cause);
       expect(diagnosis.retryable).toBe(false);
       // Every condition is a sentence about a state, never a command.
       expect(diagnosis.condition.length).toBeGreaterThan(20);
       expect(diagnosis.condition).not.toMatch(/^\s*(Run|Execute|Call|Set)\b/u);
     });
-
-    it(`${scenario} says where it came from`, () => {
-      const fixture = readFixture(scenario);
-      expect(fixture.source).toBe(
-        scenario === "no-payment-response" ? "stub-resource-server" : "testnet",
-      );
-      expect(fixture.realTestnet).toBe(scenario !== "no-payment-response");
-      expect(fixture.scenario).toBe(scenario);
-      expect(fixture.summary.length).toBeGreaterThan(40);
-    });
   }
+});
+
+describe("the case the tool exists for: the ledger disagrees with the facilitator", () => {
+  it("reports ok, no cause, not retryable, with the contradiction in evidence", async () => {
+    const fixture = readFixture(RECONCILED_SCENARIO);
+    const diagnosis = await diagnose(exchangeFromFixture(fixture));
+
+    // The facilitator said the settlement failed and named a hash. The ledger
+    // recorded that hash as successful. The payment was made; there is no
+    // failure to name and nothing further to pay.
+    expect(diagnosis.outcome).toBe("ok");
+    expect(diagnosis.cause).toBeNull();
+    expect(diagnosis.retryable).toBe(false);
+
+    expect(diagnosis.evidence.facilitatorContradictedLedger).toBe(true);
+    expect(diagnosis.evidence.facilitatorReason).toBe("settle_exact_stellar_transaction_failed");
+    expect(diagnosis.settlement.resolved).toBe(true);
+    expect(diagnosis.settlement.resolvedBy).toBe("ledger");
+    expect(diagnosis.settlement.ledgerOutcome).toBe("success");
+    expect(diagnosis.transaction).toBe(fixture.facilitator?.transaction ?? null);
+    expect(diagnosis.condition).toContain(String(diagnosis.transaction));
+    expect(diagnosis.condition.toLowerCase()).toContain("successful");
+  });
+
+  it("is marked as arranged rather than captured", () => {
+    const fixture = readFixture(RECONCILED_SCENARIO);
+    expect(fixture.realTestnet).toBe(false);
+    expect(fixture.source).toBe("arranged-ledger-lookup");
+    expect(fixture.summary).toContain("ARRANGED");
+    // The reply is constructed; the ledger read is the recorded resolution.
+    expect(fixture.facilitator?.success).toBe(false);
+    expect(fixture.resolution?.resolvedBy).toBe("ledger");
+  });
+
+  it("would be settlement_pending, not ok, without the ledger resolution", async () => {
+    const fixture = readFixture(RECONCILED_SCENARIO);
+    const exchange = exchangeFromFixture(fixture);
+    const diagnosis = await diagnose({ ...exchange, resolution: null });
+    // Same reply, no reconciliation: the hash is a claim nobody checked, so the
+    // gate holds the outcome at pending and refuses to call it retryable.
+    expect(diagnosis.outcome).toBe("settlement_pending");
+    expect(diagnosis.retryable).toBe(false);
+    expect(diagnosis.cause).toBe("settlement_pending");
+  });
 });
 
 describe("what the fixtures record", () => {

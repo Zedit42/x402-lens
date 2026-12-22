@@ -11,7 +11,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ClientExceptionInput, Exchange, FacilitatorReplyInput } from "@x402-lens/core";
+import type {
+  ClientExceptionInput,
+  Exchange,
+  FacilitatorReplyInput,
+  SettlementResolution,
+} from "@x402-lens/core";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = join(here, "..", "fixtures");
@@ -28,12 +33,12 @@ export interface ScenarioRequirements {
 
 /** One captured scenario, as stored in `fixtures/*.json`. */
 export interface ScenarioFixture {
-  /** Which scenario this is: `missing-trustline`, `insufficient-balance` or `no-payment-response`. */
+  /** Which scenario this is, e.g. `missing-trustline`. See {@link SCENARIOS}. */
   scenario: string;
   /** One sentence a reader can check against the file. */
   summary: string;
-  /** Where the capture ran. */
-  source: "testnet" | "stub-facilitator" | "stub-resource-server";
+  /** Where the capture ran, or how an arranged scenario was assembled. */
+  source: "testnet" | "stub-facilitator" | "stub-resource-server" | "arranged-ledger-lookup";
   /** ISO 8601, when the capture was taken. */
   capturedAt: string;
   /** Ledger the testnet was on, when it was a testnet capture. */
@@ -50,6 +55,14 @@ export interface ScenarioFixture {
   requirements: ScenarioRequirements;
   /** Whether this scenario was produced against the real testnet. */
   realTestnet: boolean;
+  /**
+   * A settlement resolution the caller already computed against the ledger.
+   *
+   * Present only for the arranged scenario whose whole point is that the ledger
+   * was read: the facilitator's reply says the settlement failed, and this says
+   * what the ledger recorded for the same hash.
+   */
+  resolution?: SettlementResolution | null;
 }
 
 /** Reads one scenario fixture by name. */
@@ -67,15 +80,26 @@ export function writeFixture(scenario: string, value: ScenarioFixture): void {
   );
 }
 
-/** The scenarios, in the order the demo runs them. */
+/**
+ * The scenarios, in the order the demo runs them.
+ *
+ * The first three are one per failure the spec asks the demo to show. The
+ * fourth is the case this tool exists for: the facilitator reported a failure
+ * and the ledger disagrees. It comes last because it is the payoff, and it is
+ * the only one whose settlement was reconciled against a real ledger.
+ */
 export const SCENARIOS = [
   "missing-trustline",
   "insufficient-balance",
   "no-payment-response",
+  "ledger-success-facilitator-failed",
 ] as const;
 
-/** One of the three scenario names. */
+/** One of the scenario names above. */
 export type Scenario = (typeof SCENARIOS)[number];
+
+/** The scenarios whose fixture records a real ledger reconciliation. */
+export const RECONCILED_SCENARIO: Scenario = "ledger-success-facilitator-failed";
 
 /**
  * Turns a fixture into the Exchange the engine diagnoses.
@@ -108,5 +132,6 @@ export function exchangeFromFixture(fixture: ScenarioFixture): Exchange {
     facilitatorTransportError: null,
     settlementWindow: null,
     capturedAt: fixture.capturedAt,
+    resolution: fixture.resolution ?? null,
   };
 }
