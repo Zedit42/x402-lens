@@ -1,0 +1,59 @@
+# Recording the demo video
+
+Everything in `demo/out/` is produced by one command:
+
+```bash
+pnpm install
+pnpm -C demo record
+```
+
+`record` renders the caption cards, records the four terminal segments with
+`vhs`, records the explorer in a real browser with Playwright, and composites
+the segments into **`demo/out/x402-lens-demo.mp4`** — 1920×1080, H.264, about 73
+seconds, no audio (the demo is captioned, not narrated). `demo/out/` is in
+`.gitignore`; the video is a build artefact, not a source file.
+
+## Requirements
+
+| tool | why | install |
+| --- | --- | --- |
+| `pnpm` 10 | runs the steps | — |
+| `vhs` | records the terminal segments from `demo/tapes/*.tape` | `brew install vhs` |
+| `ffmpeg` / `ffprobe` | composites and probes the video | `brew install ffmpeg` |
+| Chromium | Playwright drives the explorer, and the caption cards are Chromium PNGs | `pnpm -C demo exec playwright install chromium` |
+
+`record` checks for `vhs` first and stops with a message naming the install
+command rather than failing partway through. `ffmpeg` is not checked, so its
+absence surfaces at the build step.
+
+## What runs
+
+| step | script | what it produces |
+| --- | --- | --- |
+| caption cards | `demo/caption-cards.ts` | `demo/out/captions/*.png`, 1920×108 transparent strips |
+| title card | `demo/tapes/00-title.tape` | `demo/out/seg0-title.mp4` |
+| the four scenarios | `demo/tapes/01-scenarios.tape` | `demo/out/seg1-scenarios.mp4` |
+| the ledger case (longest) | `demo/tapes/02-ledger-case.tape` | `demo/out/seg2-ledger-case.mp4` |
+| the explorer | `demo/explorer-video.ts` | `demo/out/seg3-explorer/explorer.webm` |
+| MCP | `demo/tapes/04-mcp.tape` | `demo/out/seg4-mcp.mp4` |
+| composite | `demo/build-video.ts` | `demo/out/x402-lens-demo.mp4` |
+
+The tape files are recorded from the repository root, so the paths they type
+(`demo/out/…`, `pnpm -s -C examples/broken demo`) resolve the same way on any
+machine. Each tape sets `PS1` to a bare `$` so no home directory path appears on
+screen, and `demo/explorer-video.ts` writes its scratch database under
+`demo/out/`, not in a user directory.
+
+Nothing recorded here signs, submits or reads a key. The explorer segment opens
+the store read-only, the MCP segment answers from a recorded fixture, and the
+scenario segment prints the diagnosis of recorded fixtures.
+
+## Re-recording one segment
+
+`pnpm -C demo record` rebuilds everything. To redo a single terminal segment,
+run its tape on its own from the repository root and then re-run the composite:
+
+```bash
+vhs demo/tapes/02-ledger-case.tape
+pnpm -C demo build
+```

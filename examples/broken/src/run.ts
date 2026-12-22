@@ -15,7 +15,7 @@
  */
 
 import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { diagnose } from "@x402-lens/core";
@@ -48,7 +48,11 @@ async function main(): Promise<void> {
         );
       }
     }
-    process.stdout.write(`\n${String(store.rowCount())} traces in ${DB_PATH}\n`);
+    // A path relative to the working directory, so the output carries no home
+    // directory and reads the same on any machine.
+    process.stdout.write(
+      `\n${String(store.rowCount())} traces in ${relative(process.cwd(), DB_PATH)}\n`,
+    );
   } finally {
     store.close();
   }

@@ -1,0 +1,28 @@
+{
+  "name": "@x402-lens/demo",
+  "version": "0.0.0",
+  "description": "The demo driver scripts: tape files for vhs, the MCP walkthrough and the explorer screen recording.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "mcp": "tsx mcp-demo.ts",
+    "ledger-case": "tsx show-ledger-case.ts",
+    "explorer-video": "tsx explorer-video.ts",
+    "pending-fallback": "tsx show-pending-fallback.ts",
+    "captions": "tsx caption-cards.ts",
+    "build": "tsx build-video.ts",
+    "record": "tsx record.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@x402-lens/core": "workspace:*",
+    "@x402-lens/store": "workspace:*",
+    "@x402-lens/mcp": "workspace:*"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "tsx": "4.23.16"
+  }
+}
