@@ -14,7 +14,13 @@ export {
   formatStroops,
   isHexHash,
 } from "./format.js";
-export { pipelineFor, stageStatuses } from "./pipeline.js";
+export {
+  LEDGER_OBSERVABLE_STAGES,
+  ledgerPipelineFor,
+  pipelineFor,
+  stageStatusLabel,
+  stageStatuses,
+} from "./pipeline.js";
 export type { StageStatus, StageView } from "./pipeline.js";
 export { outcomeKind, outcomeLabel, retryableLabel } from "./labels.js";
 export { STYLES, badge, conditionBlock, correlationWarning, pageShell } from "./shell.js";

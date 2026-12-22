@@ -78,6 +78,9 @@ export function isStellarSecretSeed(candidate: string): boolean {
 /** Stellar strkey version bytes. A contract id is 0x02 << 3 = 0x10. */
 const CONTRACT_VERSION_BYTE = 0x10;
 
+/** A public account (G...) is version byte 6 << 3 = 0x30. */
+const ACCOUNT_VERSION_BYTE = 0x30;
+
 /** Base32 encode of raw bytes, no padding, the form strkeys use. */
 function base32Encode(bytes: Uint8Array): string {
   let bits = 0;
@@ -112,11 +115,31 @@ function base32Encode(bytes: Uint8Array): string {
  * @throws When the payload is not 32 bytes.
  */
 export function encodeContractStrkey(payload: Uint8Array): string {
+  return strkeyEncode(CONTRACT_VERSION_BYTE, payload);
+}
+
+/**
+ * Encodes a 32-byte ed25519 public key as its `G…` account strkey.
+ *
+ * The ledger hands back raw 32-byte keys inside an envelope; a user has to be
+ * shown the account address, not the bytes, so the decode goes through this
+ * rather than printing a hex string.
+ *
+ * @param payload - Exactly 32 bytes.
+ * @returns The `G…` strkey.
+ * @throws When the payload is not 32 bytes.
+ */
+export function encodeAccountStrkey(payload: Uint8Array): string {
+  return strkeyEncode(ACCOUNT_VERSION_BYTE, payload);
+}
+
+/** Version byte + 32-byte payload + little-endian CRC16, base32, no padding. */
+function strkeyEncode(versionByte: number, payload: Uint8Array): string {
   if (payload.length !== 32) {
-    throw new Error(`a contract id is 32 bytes, got ${String(payload.length)}`);
+    throw new Error(`a strkey payload is 32 bytes, got ${String(payload.length)}`);
   }
   const withVersion = new Uint8Array(33);
-  withVersion[0] = CONTRACT_VERSION_BYTE;
+  withVersion[0] = versionByte;
   withVersion.set(payload, 1);
   const checksum = crc16xmodem(withVersion);
   const full = new Uint8Array(35);

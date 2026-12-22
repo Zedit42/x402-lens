@@ -12,7 +12,7 @@ import { STAGES } from "@x402-lens/core";
 import type { Diagnosis, Outcome, Stage } from "@x402-lens/core";
 
 /** What a single stage of the pipeline shows. */
-export type StageStatus = "ok" | "failed" | "pending" | "not_reached";
+export type StageStatus = "ok" | "failed" | "pending" | "not_reached" | "not_observable";
 
 /** One stage, with the status the diagnosis implies. */
 export interface StageView {
@@ -82,4 +82,52 @@ export function stageStatuses(diagnosis: Diagnosis): Record<Stage, StageStatus> 
     out[view.stage] = view.status;
   }
   return out;
+}
+
+/**
+ * How a stage status is written out.
+ *
+ * `not_observable` has a sentence rather than a word: a stage the ledger cannot
+ * speak to is not "unknown" and not "not reached" — the payment may well have
+ * passed through it, we simply cannot see it from here, and the label has to say
+ * so rather than leave a reader to guess.
+ */
+export function stageStatusLabel(status: StageStatus): string {
+  switch (status) {
+    case "ok":
+      return "ok";
+    case "failed":
+      return "failed";
+    case "pending":
+      return "pending";
+    case "not_reached":
+      return "not reached";
+    case "not_observable":
+      return "not observable from the ledger";
+  }
+}
+
+/**
+ * The stages a ledger read can speak to.
+ *
+ * The public web explorer has no access to the client, the facilitator or the
+ * resource server: all it can see is what the chain recorded. A settled Soroban
+ * call is the on-chain confirmation, which is the `confirm` stage; everything
+ * else happened off-chain and is marked `not_observable` rather than filled in.
+ */
+export const LEDGER_OBSERVABLE_STAGES: readonly Stage[] = ["confirm"];
+
+/**
+ * Builds the pipeline for a view that only has the ledger.
+ *
+ * Same six stages, same order, same names — but a stage the ledger cannot
+ * speak to is `not_observable`, never `ok` and never `failed`. Filling those in
+ * from the final outcome would be a report about steps nobody observed.
+ */
+export function ledgerPipelineFor(diagnosis: Diagnosis): StageView[] {
+  return pipelineFor(diagnosis).map((view) =>
+    LEDGER_OBSERVABLE_STAGES.includes(view.stage)
+      ? view
+      : { ...view, status: "not_observable", isFailingStage: false, isStoppedStage: false },
+  );
 }

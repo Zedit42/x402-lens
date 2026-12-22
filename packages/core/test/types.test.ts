@@ -5,6 +5,7 @@ import {
   STAGES,
   conditionShapeViolations,
   containsStellarSecretSeed,
+  encodeAccountStrkey,
   encodeContractStrkey,
   findSeedPaths,
   isConditionShaped,
@@ -226,5 +227,18 @@ describe("contract strkeys", () => {
   it("refuses a payload that is not 32 bytes", () => {
     expect(() => encodeContractStrkey(new Uint8Array(31))).toThrow("32 bytes");
     expect(() => encodeContractStrkey(new Uint8Array(33))).toThrow("32 bytes");
+  });
+});
+
+describe("account strkeys", () => {
+  it("encodes a 32-byte ed25519 key to the account address the ledger shows", () => {
+    // GC4AHT7O... is the account of the testnet transaction the web explorer
+    // uses as an example; its raw key is the payload below.
+    const payload = Uint8Array.from(
+      Buffer.from("b803cfee4f117d1aee9bd070d9105c3892a08fcf32241b63cc5df7df554b2f4a", "hex"),
+    );
+    expect(encodeAccountStrkey(payload)).toBe(
+      "GC4AHT7OJ4IX2GXOTPIHBWIQLQ4JFIEPZ4ZCIG3DZRO7PX2VJMXUVNSA",
+    );
   });
 });

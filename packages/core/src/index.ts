@@ -45,6 +45,7 @@ export { compareStroops, isStroopString } from "./stroops.js";
 export {
   containsStellarSecretSeed,
   crc16xmodem,
+  encodeAccountStrkey,
   encodeContractStrkey,
   findSeedPaths,
   isContractStrkey,

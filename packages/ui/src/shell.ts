@@ -44,6 +44,7 @@ tr:hover td { background: #161b22; }
 .pipeline li.failed { border-color: #8b2c30; background: #2d1417; color: #f85149; font-weight: 600; }
 .pipeline li.pending { border-color: #7d5b12; background: #2b2410; color: #d29922; font-weight: 600; }
 .pipeline li.not_reached { color: #6e7681; border-style: dashed; }
+.pipeline li.not_observable { color: #6e7681; border-style: dotted; }
 .lead { font-size: 16px; margin: 12px 0 4px; }
 .note { color: #8b949e; font-size: 12px; margin: 4px 0 16px; }
 .warn { border-left: 3px solid #d29922; background: #2b2410; padding: 8px 12px; margin: 12px 0; }
