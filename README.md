@@ -17,8 +17,10 @@ pnpm verify                                    # format, lint, typecheck, test, 
 
 Demo video: _placeholder — link to be added when the recording is published._
 See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
-`@x402/stellar` 2.34.0. **CI is configured but has never run for this
-repository** — every number here is from a local `pnpm verify` on macOS.
+`@x402/stellar` 2.34.0. CI runs on GitHub Actions
+([run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712),
+green, 58 s); the numbers in this README are local measurements on macOS, not CI
+output.
 
 ## Layout
 
@@ -396,10 +398,14 @@ Notes on the numbers, because the honest reading matters more than the digits:
 Stated plainly, because a judge should be able to find these without reading the
 source:
 
-- **CI has never run.** There is no git remote, so `.github/workflows/ci.yml` has
-  not executed once. Every figure here is from a local `pnpm verify` on macOS.
-  The clean-clone check below was also local (`git clone` into `/tmp`, then
-  `pnpm install --frozen-lockfile && pnpm verify`).
+- **CI ran for the first time on 2026-12-22**, on GitHub Actions:
+  [run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712)
+  is green (58 s, all steps). The run before it failed on the `Native module is
+  usable` step, because that step required `better-sqlite3` from the repository
+  root where pnpm's strict tree does not resolve it; the step now runs from
+  `packages/store`, which is the package that declares the dependency. Every
+  *performance* figure in this README is still a local measurement on macOS, not
+  CI output — CI runs the tests, not the benchmarks.
 - **Nothing was checked in a browser.** The explorer's HTML was asserted as text
   by the test suite and by hand over HTTP; layout and CSS were not inspected
   visually.
@@ -488,7 +494,9 @@ holds `darwin-arm64.node`, `darwin-x64.node`, `linux-arm64.node`,
 `win32-arm64.node` and `win32-x64.node`. On this macOS machine a `build/Release`
 directory is present as well (node-gyp ran during an earlier install); the CI
 step `Native module is usable` asserts the binary loads so a missing prebuild
-fails there rather than at the first tool call. **That CI step has never run.**
+fails there rather than at the first tool call. It ran on CI for the first time
+on 2026-12-22 and passed
+([run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712)).
 
 ### Git history scan
 
@@ -497,11 +505,12 @@ scanned with the same CRC16-checked strkey rule the commit hook uses
 (`scripts/secret-scan.mjs` exports the check from `packages/core/src/strkey.ts`):
 
 ```
-history scan: objects=294 blobs_scanned=182 skipped_large_or_missing=0 findings=0
+history scan: objects=317 blobs_scanned=317 skipped_large_or_missing=0 findings=0
 ```
 
 No Stellar secret seed, private key block, AWS key, GitHub token, Slack token or
-`sk-…` key in any of the 182 blobs across 12 commits. `.env`, `*.sqlite`,
+`sk-…` key in any of the 317 blobs across 16 commits, re-run immediately before
+the first push. `.env`, `*.sqlite`,
 `*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed —
 the only path in the history matching those patterns is `.env.example`, which
 carries names and no values.
