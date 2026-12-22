@@ -3,7 +3,8 @@
  *
  * Segments 0, 1, 2 and 4 are recorded by vhs from the tape files in
  * `demo/tapes/`; segment 3 is recorded by Playwright from the running explorer
- * (`demo/explorer-video.ts`). Captions are transparent PNGs rendered by
+ * (`demo/explorer-video.ts`) and the public web explorer segment by
+ * `demo/web-video.ts`. Captions are transparent PNGs rendered by
  * Chromium (`demo/caption-cards.ts`) and laid over the bottom of the frame,
  * because this machine's ffmpeg has no `drawtext`.
  *
@@ -48,6 +49,7 @@ const SEGMENTS: readonly Segment[] = [
     ],
   },
   { file: join(OUT, "seg3-explorer", "explorer.webm"), captions: [["c3", 0, 99]] },
+  { file: join(OUT, "seg4-web", "web.webm"), captions: [["c3b", 0, 99]] },
   { file: join(OUT, "seg4-mcp.mp4"), captions: [["c4", 0, 99]] },
 ];
 
@@ -116,6 +118,35 @@ function buildSegment(segment: Segment, index: number): string {
 }
 
 const built = SEGMENTS.map((segment, index) => buildSegment(segment, index));
+
+// One still from each segment, kept beside the video: the check a reader can
+// redo without a player, and what the README's frame list points at. The time
+// is a third of the way in, which is past the typing and inside the result.
+const FRAMES = join(OUT, "frames");
+mkdirSync(FRAMES, { recursive: true });
+const NAMES = [
+  "seg0-title",
+  "seg1-scenarios",
+  "seg2-ledger-case",
+  "seg3-explorer",
+  "seg4-web",
+  "seg5-mcp",
+];
+built.forEach((file, index) => {
+  const seconds = execFileSync(
+    "ffprobe",
+    ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file],
+    { encoding: "utf8" },
+  ).trim();
+  const at = (Number(seconds) * 0.55).toFixed(2);
+  const target = join(FRAMES, `${NAMES[index] ?? `seg${String(index)}`}.png`);
+  execFileSync(
+    "ffmpeg",
+    ["-hide_banner", "-loglevel", "error", "-y", "-ss", at, "-i", file, "-frames:v", "1", target],
+    { stdio: "inherit" },
+  );
+  process.stdout.write(`frame ${target} at ${at}s\n`);
+});
 
 const list = join(TMP, "concat.txt");
 execFileSync("bash", [

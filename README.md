@@ -688,7 +688,7 @@ read recorded fixtures, and the only network-capable commands (`capture`,
 ## Recording the demo
 
 The demo video is a build artefact, not a committed file. One command records
-all five segments and composites them:
+all six segments and composites them:
 
 ```bash
 pnpm install
@@ -699,7 +699,16 @@ It needs `vhs` (`brew install vhs`) for the four terminal segments, `ffmpeg` for
 the composite, and Chromium for Playwright (`pnpm -C demo exec playwright
 install chromium`), which records the explorer and renders the caption cards.
 
-Output: `demo/out/x402-lens-demo.mp4`, **1920×1080, H.264, about 73 s, no audio**
-— the video is captioned with short English sentences, not narrated. The
-segments, the tape files and the per-segment commands are in
-[`demo/README.md`](demo/README.md); `demo/out/` is in `.gitignore`.
+Output: `demo/out/x402-lens-demo.mp4`, **1920×1080, H.264, about 89 s, no audio**
+— the video is captioned with short English sentences, not narrated. One still
+from each segment is written to `demo/out/frames/`. The segments, the tape files
+and the per-segment commands are in [`demo/README.md`](demo/README.md);
+`demo/out/` is in `.gitignore`.
+
+The segments, in order: the title card; the four broken scenarios; the arranged
+ledger case (the longest, 30 s); the local explorer; the public web explorer,
+where the arranged receipt against a real testnet transfer puts "This payment
+settled. Do not retry." at the top of the page and the six-stage pipeline below
+it; and the MCP walkthrough. In the web segment Horizon is answered from the
+recorded fixture, so the take is deterministic — the caption names the page, not
+a live lookup.

@@ -13,7 +13,8 @@
     "pending-fallback": "tsx show-pending-fallback.ts",
     "captions": "tsx caption-cards.ts",
     "build": "tsx build-video.ts",
-    "record": "tsx record.ts"
+    "record": "tsx record.ts",
+    "web-video": "tsx web-video.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",

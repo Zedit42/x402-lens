@@ -2,8 +2,9 @@
  * One command that re-records the whole demo video.
  *
  * It renders the caption cards, records the four terminal segments with `vhs`
- * from the tape files in `demo/tapes/`, records the explorer in a real browser
- * with Playwright, and composites the result into `demo/out/x402-lens-demo.mp4`.
+ * from the tape files in `demo/tapes/`, records the local explorer and the public
+ * web explorer in a real browser with Playwright, and composites the result into
+ * `demo/out/x402-lens-demo.mp4`.
  *
  * Run: `pnpm -C demo record` (from the repository root).
  */
@@ -49,6 +50,8 @@ for (const tape of TAPES) {
 }
 
 run("pnpm", ["-s", "-C", "demo", "explorer-video"]);
+run("pnpm", ["-s", "--filter", "@x402-lens/web", "build"]);
+run("pnpm", ["-s", "-C", "demo", "web-video"]);
 run("pnpm", ["-s", "-C", "demo", "build"]);
 
 process.stdout.write("\nthe demo video is up to date\n");
