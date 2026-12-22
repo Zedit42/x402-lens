@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "secret-scan": "node scripts/secret-scan.mjs",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm secret-scan",
-    "bench": "tsx scripts/bench.ts"
+    "bench": "tsx scripts/bench.ts",
+    "verify:vercel": "node scripts/verify-vercel-build.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
