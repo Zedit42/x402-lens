@@ -1,20 +1,24 @@
 # x402-lens
 
-A read-only diagnostic layer for x402 payments on Stellar. When a payment fails,
-it tells you why, from the ledger, instead of forwarding the facilitator's error.
+**x402-lens is a read-only diagnostic layer for x402 payments on Stellar: it
+tells you why a payment failed, from the ledger, instead of repeating what the
+facilitator said.**
 
-**Status: steps 1 through 7 of the build order are done** — repository skeleton,
-CI, the `Diagnosis` contract, the declarative cause ruleset, the read-only ledger
-probe layer, the MCP server, the append-only trace store, the three broken
-payment scenarios under `examples/broken`, and the explorer. Step 8 (README,
-measured numbers, clean-clone test) is next. See
-[`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
-`@x402/stellar` 2.34.0.
+Why that matters: `@x402/stellar` 2.34.0 answers `settle_exact_stellar_transaction_failed`
+for a transaction that is still pending *and* for one the ledger then recorded as
+`SUCCESS`. An agent that believes "failed" pays twice. x402-lens reads the ledger
+first and reports `outcome: "ok", retryable: false` when the money already moved.
 
-**CI is configured but has never run for this repository.** The working copy has
-no git remote, so `.github/workflows/ci.yml` has not executed once. Every number
-in this README comes from a local `pnpm verify` on macOS, not from a green
-pipeline.
+```bash
+pnpm install && pnpm -C examples/broken demo   # four broken payments, diagnosed
+pnpm -C packages/explorer start                # http://127.0.0.1:4319/
+pnpm verify                                    # format, lint, typecheck, test, secret-scan
+```
+
+Demo video: _placeholder — link to be added when the recording is published._
+See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
+`@x402/stellar` 2.34.0. **CI is configured but has never run for this
+repository** — every number here is from a local `pnpm verify` on macOS.
 
 ## Layout
 
@@ -114,7 +118,7 @@ distinct payments with identical parameters are then **not** distinguishable.
 That is the limit, stated rather than hidden; the digest itself is in
 `evidence.paymentDigest`.
 
-## The three broken scenarios
+## The broken scenarios
 
 `examples/broken` is the demo, and the only package in this repository that may
 sign: it is the only importer of `@x402/stellar`'s client. Nothing under
@@ -122,17 +126,30 @@ sign: it is the only importer of `@x402/stellar`'s client. Nothing under
 (`@typescript-eslint/no-restricted-imports`) refuses the import, and the same
 rule set refuses signing primitives inside the packages.
 
-| scenario | where it comes from | what fails | cause |
+| scenario | where it comes from | what fails | result |
 | --- | --- | --- | --- |
-| `missing-trustline` | **real testnet**, ledger 6371468 | `TrustlineMissingError` before signing | `no_trustline` |
-| `insufficient-balance` | **real testnet**, ledger 6371468 | `InsufficientBalanceError` before signing | `insufficient_balance` |
-| `no-payment-response` | **arranged**, not observed — local stub resource server | 402 with neither receipt header | `payment_response_missing` |
+| `missing-trustline` | **real testnet**, ledger 6371468 | `TrustlineMissingError` before signing | `failed` / `no_trustline` |
+| `insufficient-balance` | **real testnet**, ledger 6371468 | `InsufficientBalanceError` before signing | `failed` / `insufficient_balance` |
+| `no-payment-response` | **arranged** — local stub resource server | 402 with neither receipt header | `failed` / `payment_response_missing` |
+| `ledger-success-facilitator-failed` | **arranged reply + real ledger lookup** | facilitator says `settle_exact_stellar_transaction_failed`, ledger recorded the hash `SUCCESS` | `ok` / `cause: null`, `retryable: false` |
 
-The third one is a constructed state, recorded as such: its fixture says
+**Two of the four are arranged, and both say so in their fixture.**
+`no-payment-response` is a constructed state: its fixture says
 `"source": "stub-resource-server"` and `"realTestnet": false`. A well-behaved
 facilitator always echoes `PAYMENT-RESPONSE`, so a capture of this failure from
 a real one is not possible; the script starts a local HTTP server that answers
 402 and withholds the header. The fixture is not passed off as a capture.
+
+`ledger-success-facilitator-failed` is the case the tool exists for, and it is
+the only scenario whose *outcome* is not a failure. The facilitator reply is
+constructed — 2.34.0 will not produce that contradiction on its own — while the
+ledger side is real: the fixture's hash
+(`7eb6ac0c…4e01cf095d`) was read with `getTransaction` against
+`soroban-testnet.stellar.org` and came back `SUCCESS` at ledger 6371586. The
+fixture records both facts: `"source": "arranged-ledger-lookup"`,
+`"realTestnet": false`, and the caller-supplied `resolution` that says the ledger
+answered. Drop that resolution and the same reply diagnoses as
+`settlement_pending` with `retryable: false` — an assertion in the test suite.
 
 **Scenarios 1 and 2 need no seed at all.** The failure happens inside the
 client's own simulation check, before any signature is requested
@@ -347,7 +364,7 @@ local machine.
 | probe calls on the happy path | a probe object that rejects if called, installed on the exchange; 100 diagnoses | **0 calls** | "no probe on the happy path" — met |
 | cold probe read, `readAccount` | 12 fresh `LedgerReader`s (empty cache), so the RPC really is hit | median **329.9 ms**, p95 **490.1 ms** (min 322.0, max 490.1) | — |
 | `diagnose()` with probes, cold cache | 12 fresh readers through the engine, `simulation_failed` → ledger read | median **322.7 ms**, p95 **422.8 ms** (min 320.1, max 422.8) | — |
-| `diagnose()` with probes, warm cache | 100 iterations, one reader, cache inside its 5 s TTL | median **0.01 ms**, p95 **0.02 ms** (max 0.78) | < 500 ms — met |
+| `diagnose()` with probes, warm cache | 100 iterations, one reader, cache inside its 5 s TTL | median **0.01 ms**, p95 **0.02 ms** (max 0.78); **cold p95 422.8 ms** (from the row above) | < 500 ms — met with and without the cache |
 | explorer `StoreReader.list()`, 1200 traces | 30 runs over a store with 1200 single-attempt traces | median **1.88 ms**, p95 **2.51 ms** | — |
 | explorer `renderList()`, 1200 rows | 10 runs, no pagination | median **1.28 ms**, p95 **1.89 ms** | — |
 | explorer `renderTrace()`, 1 attempt | 30 runs | median **0.01 ms**, p95 **0.11 ms** | — |
@@ -365,6 +382,10 @@ Notes on the numbers, because the honest reading matters more than the digits:
 - The warm number is a cache hit: the engine resolves the accounts from the
   reader's 5 s TTL cache, so the work is a map lookup and the rule evaluation. It
   is not evidence that a network read is fast.
+- The budget is met **without** the cache as well: the cold `diagnose()` p95 is
+  422.8 ms (12 samples, one fresh reader each), under the same 500 ms figure. The
+  warm row's cache-hit note stands; the cold p95 is the number that does not
+  depend on a cache.
 - The explorer list is unpaginated, and the numbers above are for 1200 traces.
   That is the honest ceiling of the measurement, not a promise about a store a
   hundred times larger; see Limits.
@@ -404,11 +425,18 @@ source:
   sets `busy_timeout = 5000` and a test opens two connections to one file, but
   the multi-process case (the MCP server writing while the explorer reads) has
   not been measured.
-- **The `no-payment-response` scenario is arranged, not observed.** A
-  well-behaved facilitator always echoes the receipt header, so no real capture
-  of this failure exists. The fixture records its source as a local stub resource
-  server and says `"realTestnet": false`. Scenarios 1 and 2 are real testnet
-  captures (ledger 6371468) and need no seed — the client throws before signing.
+- **Two of the four scenarios are arranged, not observed.** `no-payment-response`
+  is a constructed state: a well-behaved facilitator always echoes the receipt
+  header, so no real capture of this failure exists, and the fixture records its
+  source as a local stub resource server with `"realTestnet": false`.
+  `ledger-success-facilitator-failed` is the same kind of thing on the reply
+  side — 2.34.0 does not hand back that contradiction by itself — while its
+  ledger half is a real `getTransaction` call against `soroban-testnet` for hash
+  `7eb6ac0c…4e01cf095d` (ledger 6371586). Its fixture says
+  `"source": "arranged-ledger-lookup"`, `"realTestnet": false`, and carries the
+  recorded `resolution` that the diagnosis rests on. Only `missing-trustline` and
+  `insufficient-balance` are real testnet captures (ledger 6371468), and they
+  need no seed — the client throws before signing.
 - **One branch of the ledger read is untested against the network.**
   `readTransaction` returns `outcome: "unknown"` for a status it does not
   recognise; that path is covered by a mock and has never been seen live.
@@ -487,7 +515,7 @@ pnpm verify     # format, lint, typecheck, test, secret-scan
 pnpm bench        # the local numbers in this README (no network)
 pnpm bench --live # adds the testnet probe numbers
 
-pnpm -C examples/broken test      # the three scenarios, from recorded fixtures
+pnpm -C examples/broken test      # the four scenarios, from recorded fixtures
 pnpm -C examples/broken capture   # re-record them (network; not in CI)
 pnpm -C examples/broken demo      # diagnose them and file the traces
 
