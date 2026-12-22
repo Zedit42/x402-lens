@@ -108,17 +108,32 @@ jobs:
 
       - name: Web explorer has no HTML injection sink
         run: |
-          # One sink is allowed and it is marked: the runtime draw in app.ts,
-          # whose markup comes from escaped render output. Everything else in
-          # apps/web/src is refused, the same line the local explorer holds to.
+          # One sink is allowed and it has to be marked: the runtime draw in
+          # app.ts, whose markup comes from escaped render output. Comments that
+          # mention innerHTML are not sinks, so they are stripped first; what is
+          # left must be exactly one assignment, in app.ts, with an
+          # eslint-disable on the line above naming it.
           hits=$(grep -rnE 'dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML' apps/web/src \
-            | grep -v 'escapeHtml' | grep -v '^apps/web/src/app.ts:.*eslint-disable' || true)
-          if [ -n "$hits" ]; then
+            | grep -vE ':[0-9]+: *(\*|//|/\*)' || true)
+          count=$(printf '%s' "$hits" | grep -c . || true)
+          if [ "$count" != "1" ]; then
             echo "$hits"
-            echo "unexpected HTML sink in apps/web/src"
+            echo "expected exactly one marked HTML sink in apps/web/src, found $count"
             exit 1
           fi
-          echo "web markup-safe: only the marked sink"
+          file=$(printf '%s' "$hits" | cut -d: -f1)
+          line=$(printf '%s' "$hits" | cut -d: -f2)
+          if [ "$file" != "apps/web/src/app.ts" ]; then
+            echo "$hits"
+            echo "the one sink must be the marked draw() in apps/web/src/app.ts"
+            exit 1
+          fi
+          if ! sed -n "$((line - 1))p" "$file" | grep -q 'eslint-disable'; then
+            echo "$hits"
+            echo "the sink in $file:$line is not marked with an eslint-disable naming it"
+            exit 1
+          fi
+          echo "web markup-safe: exactly one sink, marked, in $file:$line"
 
       - name: Typecheck
         run: pnpm typecheck
