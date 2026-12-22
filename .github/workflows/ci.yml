@@ -71,6 +71,55 @@ jobs:
           fi
           echo "explorer loopback-only and markup-safe: ok"
 
+      - name: Web build
+        run: pnpm --filter @x402-lens/web build
+
+      - name: Web bundle carries no signing or submitting call
+        # The bundle is built from source with eslint's import bans in place;
+        # this is the second, independent check on the artifact that actually
+        # ships: a signing or submitting symbol in it would mean a dependency
+        # was pulled in past the lint rule.
+        run: |
+          for needle in submitTransaction sendTransaction Keypair.fromSecret simulateTransaction signAuthEntry signTransaction; do
+            if grep -qF "$needle" apps/web/dist/bundle.js; then
+              echo "bundle contains $needle"
+              exit 1
+            fi
+          done
+          echo "web bundle: no signing or submitting symbol"
+          # The policy that ships has to be the strict one: script-src 'self'
+          # and no wildcard bind anywhere in the page.
+          grep -q "script-src 'self'" apps/web/dist/index.html \
+            || { echo "the page lost script-src 'self'"; exit 1; }
+          if grep -qE "script-src[^;]*unsafe-inline" apps/web/dist/index.html; then
+            echo "the page ships an inline-script allowance"
+            exit 1
+          fi
+          if grep -qE '0\.0\.0\.0' apps/web/dist/index.html; then
+            echo "the page names a wildcard bind address"
+            exit 1
+          fi
+          echo "web page: script-src 'self', no inline script, no wildcard"
+
+      - name: Web tests
+        # pnpm test runs them too; named here so the job's log says which suite
+        # covers the public page when a failure points at it.
+        run: pnpm --filter @x402-lens/web test
+
+      - name: Web explorer has no HTML injection sink
+        run: |
+          # One sink is allowed and it is marked: the runtime draw in app.ts,
+          # whose markup comes from escaped render output. Everything else in
+          # apps/web/src is refused, the same line the local explorer holds to.
+          hits=$(grep -rnE 'dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML' apps/web/src \
+            | grep -v 'escapeHtml' | grep -v '^apps/web/src/app.ts:.*eslint-disable' || true)
+          if [ -n "$hits" ]; then
+            echo "$hits"
+            echo "unexpected HTML sink in apps/web/src"
+            exit 1
+          fi
+          echo "web markup-safe: only the marked sink"
+
       - name: Typecheck
         run: pnpm typecheck
 
