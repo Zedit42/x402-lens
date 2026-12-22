@@ -293,6 +293,14 @@ is not a statement about any payment, and a timeout or a 5xx says
 "indeterminate", which is never reported as `failed`. There is no
 `localStorage`, no history, no search beyond the one hash you paste.
 
+**The page is tested in a real browser.** `pnpm -C apps/web test:e2e` serves
+`dist/` on loopback, answers every Horizon request from the recorded fixtures, and
+drives Chromium through the three examples, the arranged-ledger-case banner, the
+seed refusal (asserting the seed is not echoed back) and a phone-width viewport.
+Five screenshots are written to `demo/out/e2e/` (gitignored). This is what proves
+the shipped document loads its bundle under the CSP it ships with: a blocked
+script would leave `#app` empty and fail the first assertion.
+
 **The examples** are three real testnet transactions, each labelled with what it
 is: `7eb6ac0c…` is a contract call to `trade` and is the negative example;
 `8eaa21fb…` and `b186cacc…` match the SEP-41 transfer shape (the second with a
@@ -658,6 +666,7 @@ pnpm -C packages/explorer start   # browse them at http://127.0.0.1:4319/
 
 pnpm -C apps/web build            # the public page: apps/web/dist
 pnpm -C apps/web serve            # http://127.0.0.1:4399/
+pnpm -C apps/web test:e2e         # Playwright, the built page, fixtures only
 node scripts/verify-vercel-build.mjs   # what a fresh Vercel import would do
 ```
 

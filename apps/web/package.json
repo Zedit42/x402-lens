@@ -9,7 +9,8 @@
     "build": "tsx build.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "serve": "tsx serve.ts"
+    "serve": "tsx serve.ts",
+    "test:e2e": "tsx e2e/run.ts"
   },
   "dependencies": {
     "@x402-lens/core": "workspace:*",
