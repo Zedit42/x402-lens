@@ -401,7 +401,12 @@ export default tseslint.config(
     // fixture files and write `dist/`. Filesystem and path modules are theirs to
     // use; what they must not do is pull a signing package or reach a network
     // from module scope, which is the same line the browser code holds to.
-    files: ["apps/web/build.ts", "apps/web/test/**/*.ts", "apps/web/*.config.ts"],
+    files: [
+      "apps/web/build.ts",
+      "apps/web/serve.ts",
+      "apps/web/test/**/*.ts",
+      "apps/web/*.config.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",

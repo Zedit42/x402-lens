@@ -863,3 +863,84 @@ ledger 6371586) and 404 for a bogus hash; the same hash on `/public/` answers
 route `https://stellar.expert/explorer/{public,testnet}/tx/<hash>` answers 200
 for any path, valid hash or not, so the *HTML* status is not a check of anything
 — the API is what was used to verify the shape.
+
+## 29. The public explorer decodes the envelope itself, and can only see the ledger
+
+`apps/web` reads a transaction from public Horizon in the browser and has no
+server of its own. Two consequences were decided rather than stumbled into:
+
+**The Stellar SDK is not in the bundle.** `@stellar/stellar-sdk` is a signing
+library and a large one; the public page needs to find one operation kind inside
+an envelope and read three arguments out of it. `apps/web/src/xdr.ts` is a
+minimal, read-only XDR walk (big-endian, 4-byte aligned, union arm first) that
+finds `invokeHostFunction` → `invoke_contract` → function name `transfer` with
+three address/i128 arguments, and returns `null` for an envelope it does not
+understand instead of guessing. An envelope it cannot read produces "does not
+look like an x402 exact payment", not a diagnosis. Addresses come out as strkeys
+through `@x402-lens/core`'s `encodeContractStrkey` / `encodeAccountStrkey` — the
+same encoder the rest of the repository uses, verified byte-for-byte against
+`StrKey.encodeContract` for the testnet USDC asset id
+(`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`), never raw base64.
+
+**Only `confirm` is observable.** The six stages are the spec's
+(BUILD_SPEC.md:71-77) and come from `STAGES`, but the chain knows none of
+`challenge`, `sign`, `verify`, `settle` or `deliver`. `ledgerPipelineFor()` in
+`@x402-lens/ui` marks everything but `confirm` as `not_observable`, which the UI
+writes out as the sentence "not observable from the ledger". Filling those in
+from the final outcome would be a report about steps nobody observed, which is
+the failure mode this project exists to avoid.
+
+**The verdict is core's.** The contradiction banner — "This payment settled. Do
+not retry." — is drawn when `diagnose()` sets
+`evidence.facilitatorContradictedLedger`. The web page has no copy of that rule:
+it builds a `FacilitatorReplyInput` from the pasted receipt and a
+`SettlementResolution` from the Horizon record (`resolved: true,
+resolvedBy: "ledger"`), and reads the field back.
+
+**A shape match is not a verdict.** A SEP-41 `transfer(from, to, amount)` is
+what an x402 exact payment calls on the ledger; it is also what plenty of other
+payments call. The page says "Matches the SEP-41 transfer shape used by x402
+exact payments. This does not confirm an x402 payment was made." and the example
+rows carry the badge "shape only". Two of the three examples (`8eaa21fb…`,
+`b186cacc…`) are shape matches only, and the third (`7eb6ac0c…`) is a contract
+call to `trade` and is the negative example on purpose.
+
+## 30. One markup sink, escaped at the point of use, under a strict CSP
+
+The public page writes the DOM once, with `innerHTML`, in `app.ts` — a line
+marked with an eslint-disable that names it as the only sink. Everything the
+eslint block refuses elsewhere (`innerHTML`, `outerHTML`, `insertAdjacentHTML`,
+`dangerouslySetInnerHTML`) stays refused in `apps/web/src`. The alternative —
+building the DOM node by node — was rejected because the renderer is already a
+string function shared with the local explorer, and one sink with every value
+escaped is easier to audit than a tree of `createElement` calls.
+
+That makes escaping the whole guarantee, so it is tested as one: a receipt whose
+`transaction`, `errorReason` and `payer` fields carry
+`<img src=x onerror=alert(1)>` renders with no `<img` and no live `onerror` in
+the markup, and the escaped form is asserted present. The `problem` string of an
+undecodable receipt is escaped the same way.
+
+The CSP is `default-src 'none'`; `style-src 'unsafe-inline'` (the stylesheet is
+inline, and that allowance is nowhere else); `script-src 'self'` — the bundle is a
+file next to the page, so there is no reason to allow inline script; `connect-src`
+exactly `https://horizon-testnet.stellar.org https://horizon.stellar.org`;
+`img-src 'none'`, `base-uri 'none'`, `form-action 'none'`. The policy is a `meta`
+tag built by `documentShell()`, which the build writes into `index.html` — the
+first draft rendered the whole document at runtime and put the `meta` tag inside
+`body`, where a browser ignores it, so the shell is now built once and the
+runtime only fills `#app`.
+
+**The seed refusal happens before the network.** `classifyHashInput` runs the
+shared CRC16 strkey test on both boxes; a seed produces a page that says so and
+`evaluate()` returns before `lookupTransaction` is called. A test asserts the
+fetch spy saw **zero** calls. A pasted signed payload is refused by shape with
+the sentence "Signed payloads are payment authorizations. This tool never accepts
+them."
+
+**The bundle is checked as an artifact.** `build.ts` throws if the bundle
+contains `submitTransaction`, `sendTransaction`, `Keypair.fromSecret`,
+`simulateTransaction`, `signAuthEntry` or `signTransaction`, and the CI job
+greps the built file for the same six. Nothing in `apps/web` can sign: the
+eslint block refuses the SDK, the x402 runtime and the examples, and the build
+is a browser bundle with no Node builtins in it.

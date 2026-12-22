@@ -9,11 +9,20 @@ for a transaction that is still pending *and* for one the ledger then recorded a
 `SUCCESS`. An agent that believes "failed" pays twice. x402-lens reads the ledger
 first and reports `outcome: "ok", retryable: false` when the money already moved.
 
+Three surfaces, one diagnosis: **MCP tools for agents**, a **local explorer**
+over the trace store, and a **public web explorer** that needs nothing installed
+— paste a Stellar transaction hash and see the same six-stage pipeline as far
+as the ledger can speak to it.
+
 ```bash
 pnpm install && pnpm -C examples/broken demo   # four broken payments, diagnosed
 pnpm -C packages/explorer start                # http://127.0.0.1:4319/
+pnpm -C apps/web build && pnpm -C apps/web serve   # the public page, locally
 pnpm verify                                    # format, lint, typecheck, test, secret-scan
 ```
+
+The public explorer is deployed at: _placeholder — Vercel is configured but not
+connected to this repository yet, so there is no live URL to name._
 
 Demo video: _placeholder — link to be added when the recording is published._
 (`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
@@ -32,6 +41,10 @@ packages/mcp/      three MCP tools. Never signs, never holds a key.
 packages/store/    append-only trace store. SQLite via better-sqlite3, plus an
                    in-memory implementation under the same contract tests.
 packages/explorer/ local, read-only web view of the store. Binds 127.0.0.1 only.
+packages/ui/       shared render primitives: escaping, stroop formatting, the
+                   six-stage pipeline, the outcome/retryable wording. Both UIs.
+apps/web/          the public, static web explorer. No backend, no dependencies
+                   to install: a hash in, the ledger's answer out.
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
 ```
 
@@ -226,6 +239,67 @@ explorer therefore recreates `-shm`/`-wal` next to it and leaves them behind.
 `packages/explorer/test/store-reader.test.ts` asserts exactly that, so the
 behaviour is documented instead of surprising. Both files are in `.gitignore`.
 
+## The public explorer
+
+`apps/web` is a static page. Paste a Stellar transaction hash and it shows the
+same six-stage pipeline the local explorer shows, as far as the ledger can speak
+to it.
+
+```bash
+pnpm -C apps/web build      # writes apps/web/dist: index.html, 404.html, bundle.js
+pnpm -C apps/web serve      # http://127.0.0.1:4399/
+```
+
+**What it does.** Two Horizon reads, both `GET`: `horizon-testnet` first, then
+`horizon.stellar.org` if testnet does not know the hash, and the page says which
+one answered. A 3-second `AbortController` deadline per request. The envelope is
+decoded in the browser by a minimal XDR reader — the Stellar SDK is not in the
+bundle at all — to find an `invokeHostFunction` calling SEP-41
+`transfer(from, to, amount)`, the accounts around it and the fee payer.
+
+**What it cannot show.** The chain records the settlement and nothing else. Of the
+six stages, only `confirm` is visible; `challenge`, `sign`, `verify`, `settle`
+and `deliver` happen off-chain and are rendered grey and labelled **"not
+observable from the ledger"** rather than filled in from the outcome. Nothing is
+inferred for a stage nobody observed.
+
+**The x402 detection is a shape match, not a verdict.** A transaction whose
+operation is a single SEP-41 `transfer(from, to, amount)` gets the sentence
+"Matches the SEP-41 transfer shape used by x402 exact payments. This does not
+confirm an x402 payment was made." Anything else gets "This transaction does not
+look like an x402 exact payment on Stellar", its basic facts, and **no
+diagnosis** — the page does not guess from an operation it does not recognise.
+
+**The case it exists for.** Paste a `PAYMENT-RESPONSE` (or `X-PAYMENT-RESPONSE`)
+value in the second box and it is handed to core's `diagnose()`. If the receipt
+says failed and the ledger says successful, the page shows the banner: *"This
+payment settled. Do not retry."* That verdict is `evidence.facilitatorContradictedLedger`
+from the engine — the web page does not carry its own copy of the rule.
+
+**Your input stays in your browser.** There is no backend. The header value is
+never put in the URL, never written to `localStorage` or `sessionStorage`, and
+never sent anywhere but the two Horizon origins in the CSP. The shareable link is
+`/tx/<hash>` and carries nothing else. No analytics, no telemetry, no third-party
+script, no font CDN, no image from anywhere.
+
+**It refuses what it should not hold.** A secret seed is recognised by the
+shared CRC16 strkey test and refused with a sentence that echoes nothing back,
+and **no request is made**. A pasted signed payload or raw envelope is refused
+with "Signed payloads are payment authorizations. This tool never accepts them."
+
+**Its limits are the ledger's.** Public Horizon is rate-limited and not an
+archive — a hash that is not found says "not found on testnet or mainnet", which
+is not a statement about any payment, and a timeout or a 5xx says
+"indeterminate", which is never reported as `failed`. There is no
+`localStorage`, no history, no search beyond the one hash you paste.
+
+**The examples** are three real testnet transactions, each labelled with what it
+is: `7eb6ac0c…` is a contract call to `trade` and is the negative example;
+`8eaa21fb…` and `b186cacc…` match the SEP-41 transfer shape (the second with a
+fee bump) and carry the badge "shape only". The ledger case's header is
+**arranged** — constructed for the demo, not captured from a facilitator — and
+the word appears only on that example's button, never on a value a user pastes.
+
 ## Where we differ from the spec
 
 Every deliberate difference is listed here in one place, because a reviewer
@@ -348,6 +422,37 @@ tool description, the README and the spec notes.
     `facilitatorExtra` and `facilitatorContradictedLedger`. Each one is a fact
     the engine observed and would otherwise have to drop; none of them is a
     cause, and none of them changes the closed fifteen.
+20. **The public web explorer is a static page whose detection is a shape
+    match.** §11 asks for a UI; the spec names no framework and no hosting, and
+    `apps/web` is a dependency-free static build (esbuild, one bundle) that reads
+    public Horizon from the browser with no backend and no server of ours. It
+    cannot observe the off-chain stages, so `ledgerPipelineFor` renders them
+    `not_observable` rather than filling them from the outcome, and an x402
+    verdict is only reached when a receipt is pasted — otherwise the page says
+    the transaction *matches the SEP-41 transfer shape* and does not confirm a
+    payment. `SDK_NOTES` §29.
+21. **The render primitives live in `@x402-lens/ui`, not in the explorer.**
+    The spec describes one explorer; this build has two UIs showing the same
+    six-stage picture, so `format`, `pipeline`, `labels` and `shell` were moved
+    into a shared package to keep one stylesheet, one stroop formatter and one
+    set of outcome/`retryable` words, instead of two copies that can drift.
+    The explorer's tests assert the two packages export the same functions.
+    `SDK_NOTES` §29.
+22. **`escapeHtml` is the only markup boundary in both UIs, and the public page
+    has exactly one `innerHTML` sink, marked in `app.ts`.** §5's requirement is
+    "no `dangerouslySetInnerHTML`"; the public page needs the DOM written once,
+    so the sink is a single line with an eslint-disable naming it and the eslint
+    block refuses every other `innerHTML`, `outerHTML` and `insertAdjacentHTML`
+    in `apps/web/src`. Every header-derived string is escaped (a receipt field
+    carrying `<img onerror>` is asserted to render as text) and the shipped CSP
+    is `script-src 'self'` with `connect-src` limited to the two Horizon origins.
+    `SDK_NOTES` §30.
+23. **A transaction hash, not a signature, is the public page's unit of work,
+    and the page never signs or submits.** §3/§11 are written for the store-backed
+    vista; the public page has no store and takes a hash plus an optional receipt
+    value. A secret seed is refused before any request, a signed payload is
+    refused outright, and the bundle is grepped in CI for six forbidden symbols.
+    `SDK_NOTES` §30.
 
 ## Measured numbers
 
@@ -407,9 +512,25 @@ source:
   `packages/store`, which is the package that declares the dependency. Every
   *performance* figure in this README is still a local measurement on macOS, not
   CI output — CI runs the tests, not the benchmarks.
-- **Nothing was checked in a browser.** The explorer's HTML was asserted as text
-  by the test suite and by hand over HTTP; layout and CSS were not inspected
-  visually.
+- **The local explorer's HTML was not checked in a browser.** Its markup is
+  asserted as text by the test suite and by hand over HTTP. The *public* page is
+  driven by Playwright against the real build (desktop and mobile), which is what
+  proved it loads its bundle under the CSP at all; the local explorer has no
+  browser test.
+- **Vercel is not connected to this repository.** No deploy token exists here, so
+  no deploy was run and there is no live URL. `vercel.json` declares the static
+  build, the output directory, the security headers and the `/tx/<hash>` rewrite,
+  and `node scripts/verify-vercel-build.mjs` runs the declared install and build
+  commands from the repository root and asserts the output directory and an
+  unchanged lockfile — the check that was possible, not the deploy.
+- **The public page cannot see most of the pipeline.** Of the six stages only
+  `confirm` is on the ledger; the other five are marked "not observable from the
+  ledger" rather than filled in. An x402 verdict is also out of reach without a
+  receipt: the SEP-41 `transfer(from,to,amount)` shape is all the page can read
+  and it says so ("shape only").
+- **Public Horizon is rate-limited and not an archive.** The page makes up to two
+  unauthenticated GETs per lookup with a 3-second deadline each; a slow or
+  rate-limited Horizon turns into "indeterminate", never into "failed".
 - **The explorer does not paginate.** The list view reads every row and renders
   every trace. 1200 traces measured 1.9 ms to read and 1.3 ms to render on the
   machine above; a much larger store would need a page.
@@ -534,6 +655,10 @@ pnpm -C examples/broken demo      # diagnose them and file the traces
 X402_LENS_LIVE=1 pnpm -C packages/probes test   # opt-in testnet probe tests
 
 pnpm -C packages/explorer start   # browse them at http://127.0.0.1:4319/
+
+pnpm -C apps/web build            # the public page: apps/web/dist
+pnpm -C apps/web serve            # http://127.0.0.1:4399/
+node scripts/verify-vercel-build.mjs   # what a fresh Vercel import would do
 ```
 
 Environment variables are named in `.env.example` (names only, no values):

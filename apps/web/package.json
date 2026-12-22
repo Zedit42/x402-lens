@@ -8,7 +8,8 @@
   "scripts": {
     "build": "tsx build.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "serve": "tsx serve.ts"
   },
   "dependencies": {
     "@x402-lens/core": "workspace:*",
