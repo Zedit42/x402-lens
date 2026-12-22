@@ -28,9 +28,9 @@ Demo video: _placeholder — link to be added when the recording is published._
 (`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
 See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
 `@x402/stellar` 2.34.0. CI runs on GitHub Actions
-([run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712),
-green, 58 s); the numbers in this README are local measurements on macOS, not CI
-output.
+([run 51150193280](https://github.com/Zedit42/x402-lens/actions/runs/51150193280),
+green, 51 s, 17 steps); the numbers in this README are local measurements on
+macOS, not CI output.
 
 ## Layout
 
@@ -513,8 +513,9 @@ Stated plainly, because a judge should be able to find these without reading the
 source:
 
 - **CI ran for the first time on 2026-12-22**, on GitHub Actions:
-  [run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712)
-  is green (58 s, all steps). The run before it failed on the `Native module is
+  [run 51150193280](https://github.com/Zedit42/x402-lens/actions/runs/51150193280)
+  is green (51 s, all steps, including the web build and the bundle grep that
+  ship the public explorer). The run before it failed on the `Native module is
   usable` step, because that step required `better-sqlite3` from the repository
   root where pnpm's strict tree does not resolve it; the step now runs from
   `packages/store`, which is the package that declares the dependency. Every
@@ -626,7 +627,7 @@ directory is present as well (node-gyp ran during an earlier install); the CI
 step `Native module is usable` asserts the binary loads so a missing prebuild
 fails there rather than at the first tool call. It ran on CI for the first time
 on 2026-12-22 and passed
-([run 51010370712](https://github.com/Zedit42/x402-lens/actions/runs/51010370712)).
+([run 51150193280](https://github.com/Zedit42/x402-lens/actions/runs/51150193280)).
 
 ### Git history scan
 
