@@ -30,7 +30,7 @@ const ORIGIN: Record<Scenario, { source: string; realTestnet: boolean }> = {
   "missing-trustline": { source: "testnet", realTestnet: true },
   "insufficient-balance": { source: "testnet", realTestnet: true },
   "no-payment-response": { source: "stub-resource-server", realTestnet: false },
-  "ledger-success-facilitator-failed": { source: "arranged-ledger-lookup", realTestnet: false },
+  "ledger-success-facilitator-failed": { source: "arranged-ledger-lookup", realTestnet: true },
 };
 
 describe("the three broken scenarios, from their recorded fixtures", () => {
@@ -80,14 +80,23 @@ describe("the case the tool exists for: the ledger disagrees with the facilitato
     expect(diagnosis.condition.toLowerCase()).toContain("successful");
   });
 
-  it("is marked as arranged rather than captured", () => {
+  it("says in one line that the settlement is real and the reply is arranged", () => {
     const fixture = readFixture(RECONCILED_SCENARIO);
-    expect(fixture.realTestnet).toBe(false);
+    // The ledger side is a real testnet transaction with the x402 exact shape;
+    // the facilitator reply was constructed, because no facilitator is known to
+    // have reported a failure for it.
+    expect(fixture.realTestnet).toBe(true);
     expect(fixture.source).toBe("arranged-ledger-lookup");
-    expect(fixture.summary).toContain("ARRANGED");
+    expect(fixture.summary).toContain("Real x402-shaped settlement on testnet");
+    expect(fixture.summary).toContain("The facilitator reply is arranged");
+    expect(fixture.summary).not.toContain("not captured");
     // The reply is constructed; the ledger read is the recorded resolution.
     expect(fixture.facilitator?.success).toBe(false);
     expect(fixture.resolution?.resolvedBy).toBe("ledger");
+    expect(fixture.resolution?.ledgerOutcome).toBe("success");
+    expect(fixture.ledger).toBe(6389637);
+    expect(fixture.requirements.assetCode).toBe("XLM");
+    expect(fixture.requirements.amount).toBe("10000000");
   });
 
   it("would be settlement_pending, not ok, without the ledger resolution", async () => {

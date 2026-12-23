@@ -1,9 +1,9 @@
 {
   "scenario": "ledger-success-facilitator-failed",
-  "summary": "ARRANGED, not captured: a settle reply that reports settle_exact_stellar_transaction_failed while carrying the hash of a transaction the testnet ledger recorded as SUCCESS (ledger 6371586). The reply is constructed; the ledger lookup is a real getTransaction call against soroban-testnet.",
+  "summary": "Real x402-shaped settlement on testnet. The facilitator reply is arranged: a settle reply reporting settle_exact_stellar_transaction_failed for e1428dc4…, a transaction the testnet ledger recorded as SUCCESS in ledger 6389637 (1.0000000 XLM, x402 exact shape: transfer with three arguments, payer not the transaction source, an authorization entry naming the payer, no sub-invocations). The transaction is the chain's own; the reply was constructed, because no facilitator is known to have reported a failure for this transaction.",
   "source": "arranged-ledger-lookup",
-  "capturedAt": "2026-12-22T09:12:00.000Z",
-  "ledger": 6371586,
+  "capturedAt": "2026-12-22T20:37:22.000Z",
+  "ledger": 6389637,
   "clientException": null,
   "facilitator": {
     "kind": "settle_response",
@@ -11,8 +11,8 @@
     "invalidReason": null,
     "errorReason": "settle_exact_stellar_transaction_failed",
     "errorMessage": "Arranged: the facilitator reports a failed settlement for a transaction the ledger settled successfully.",
-    "transaction": "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d",
-    "payer": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
+    "transaction": "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2",
+    "payer": "GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO",
     "network": "stellar:testnet",
     "extra": null,
     "httpStatus": 200
@@ -20,16 +20,16 @@
   "paymentResponseHeaderPresent": true,
   "paymentResponseHeaderName": "PAYMENT-RESPONSE",
   "requirements": {
-    "amount": "100000",
-    "asset": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-    "assetCode": "USDC",
-    "payTo": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+    "amount": "10000000",
+    "asset": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "assetCode": "XLM",
+    "payTo": "GAAXKBJDUEHU5GHMIP3XYAZZFTV7K6X3DF6AD2BHVUZPOAI5WDD5KYU5",
     "network": "stellar:testnet",
-    "payer": "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7"
+    "payer": "GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO"
   },
-  "realTestnet": false,
+  "realTestnet": true,
   "resolution": {
-    "hash": "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d",
+    "hash": "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2",
     "resolved": true,
     "resolvedBy": "ledger",
     "ledgerOutcome": "success"

@@ -39,8 +39,12 @@ async function main(): Promise<void> {
         `${scenario.padEnd(22)} outcome=${diagnosis.outcome} cause=${String(diagnosis.cause)} retryable=${String(diagnosis.retryable)}\n`,
       );
       process.stdout.write(`  condition: ${diagnosis.condition}\n`);
+      // The ledger side and the reply side can differ: the reconciled scenario
+      // is a real testnet transaction with a constructed facilitator reply.
+      const reply = fixture.facilitator === null ? "" : "reply: arranged";
+      const ledgerSide = fixture.realTestnet ? "ledger: real testnet" : "ledger: arranged";
       process.stdout.write(
-        `  source: ${fixture.source}${fixture.realTestnet ? " (real testnet)" : " (arranged)"}\n`,
+        `  source: ${fixture.source} (${ledgerSide}${reply === "" ? "" : `, ${reply}`})\n`,
       );
       if (diagnosis.evidence.facilitatorContradictedLedger) {
         process.stdout.write(
