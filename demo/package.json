@@ -9,6 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "mcp": "tsx mcp-demo.ts",
     "ledger-case": "tsx show-ledger-case.ts",
+    "our-payment": "tsx show-our-payment.ts",
     "explorer-video": "tsx explorer-video.ts",
     "pending-fallback": "tsx show-pending-fallback.ts",
     "captions": "tsx caption-cards.ts",

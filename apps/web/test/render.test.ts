@@ -19,6 +19,7 @@ import {
   ARRANGED_HEADER_LINE,
   ARRANGED_HEADER_VALUE,
   EXAMPLES,
+  OUR_PAYMENT_HASH,
   X402_SHAPED_HASH,
 } from "../src/examples.js";
 import {
@@ -569,6 +570,35 @@ describe("a receipt for another transaction", () => {
     const html = renderTransaction(view.transaction);
     expect(html).toContain("No pipeline is shown: this transfer is not x402-shaped.");
     expect(html).not.toContain("a diagnosis needs a transfer the page could read");
+  });
+
+  it("lists our own payment, names it as ours, and shows it as x402-shaped", async () => {
+    // The landing page names exactly one example as ours, and the tx page for
+    // that hash says the four conditions hold. Our payment is the one place the
+    // shape verdict and the payment itself are the same thing.
+    const home = renderHome();
+    expect(home).toContain(OUR_PAYMENT_HASH);
+    expect(home).toContain("ours, a real x402 payment");
+    expect(home.match(/<strong>ours<\/strong>/g)).toHaveLength(1);
+    expect(home).toContain("other people's transactions, found by reading Horizon");
+
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${OUR_PAYMENT_HASH}`)
+        ? jsonResponse(fixture("tx-ours"))
+        : undefined,
+    );
+    const view = await evaluate({ hash: OUR_PAYMENT_HASH, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("Looks like an x402 exact payment");
+    expect(html).toContain("All four conditions hold");
+    expect(html).toContain("0.1000000 XLM");
+    expect(html).toContain("(1000000 stroops)");
+    expect(html).toContain("XLM (native)");
+    expect(html).toContain("fee bump (the fee was paid by a sponsor)");
   });
 
   it("states the failed condition once, not twice", async () => {

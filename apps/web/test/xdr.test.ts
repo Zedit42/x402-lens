@@ -119,6 +119,32 @@ describe("decodeEnvelope", () => {
     ]);
   });
 
+  it("calls our own settled payment shaped, with the payer authorizing and the facilitator paying", () => {
+    // f503... is the payment examples/pay made on testnet: the facilitator
+    // sourced and fee-bumped the settlement, the payer signed the authorization
+    // entry, and the root invocation has no sub-invocations. All four
+    // conditions hold, which is why the page calls it x402-shaped.
+    const decoded = decodeEnvelope(envelope("tx-ours"));
+    expect(decoded?.transfer).toEqual({
+      contract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      from: "GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L",
+      to: "GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS",
+      amount: "1000000",
+    });
+    expect(decoded?.shape).toEqual({ shaped: true, reason: null });
+    expect(decoded?.feeBump).toBe(true);
+    // The sponsor pays the fee and sources the settlement; the payer is not it.
+    expect(decoded?.feeAccount).toBe("GC5OLUZ4WANPN6VT7YGTK2SRMZG762KOVKJXHWIO4K57UBASO2FMNRET");
+    expect(decoded?.sourceAccount).toBe("GC6CSXBV4C6RL3HEDTW57KXYXSSXKAWKGYDEOSATXM3XNKXSR2VRYN3K");
+    expect(decoded?.entries).toEqual([
+      {
+        credentials: "address",
+        address: "GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L",
+        subInvocations: 0,
+      },
+    ]);
+  });
+
   it("has no shape to speak of when there is no transfer", () => {
     const decoded = decodeEnvelope(envelope("tx-not-x402"));
     expect(decoded?.shape).toEqual({

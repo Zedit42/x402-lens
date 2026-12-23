@@ -28,6 +28,13 @@
  * The arranged receipt goes with `e142…`, the transaction with the x402 shape:
  * the banner and the six-stage pipeline can both be shown there, and everything
  * except the receipt is the chain's own data.
+ *
+ * The last example is the one payment this repository made itself: a real x402
+ * `exact` payment on testnet, settled once through the public x402.org
+ * facilitator by `examples/pay` with a throwaway in-memory key. It is the only
+ * example whose payer and payee are ours, and the page says so. It also has the
+ * four-condition x402 shape, which makes it the one example where the shape
+ * verdict and the payment itself agree.
  */
 
 /** One example the page links to. */
@@ -40,10 +47,21 @@ export interface Example {
   tag: string;
   /** Whether a receipt goes with it (the arranged one). */
   arrangedHeader: boolean;
+  /**
+   * Whether this payment was made by this repository rather than by a stranger.
+   *
+   * True for one example only: the testnet payment `examples/pay` settled. The
+   * page names it as ours, because a label that reads like a fact about someone
+   * else's payment must not be printed about our own.
+   */
+  ours: boolean;
 }
 
 /** The transaction that has the x402 exact shape, and carries the arranged receipt. */
 export const X402_SHAPED_HASH = "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2";
+
+/** The payment this repository made itself, on testnet, through `examples/pay`. */
+export const OUR_PAYMENT_HASH = "f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7";
 
 /** The examples, in the order the page lists them. */
 export const EXAMPLES: readonly Example[] = [
@@ -52,24 +70,35 @@ export const EXAMPLES: readonly Example[] = [
     label: "contract call trade",
     tag: "not an x402 payment",
     arrangedHeader: false,
+    ours: false,
   },
   {
     hash: X402_SHAPED_HASH,
     label: "SEP-41 transfer, payer authorized",
     tag: "x402 shape",
     arrangedHeader: true,
+    ours: false,
   },
   {
     hash: "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c",
     label: "SEP-41 transfer, payer sent it",
     tag: "transfer, not x402-shaped",
     arrangedHeader: false,
+    ours: false,
   },
   {
     hash: "b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef",
     label: "SEP-41 transfer, fee bump, payer sent it",
     tag: "transfer, not x402-shaped",
     arrangedHeader: false,
+    ours: false,
+  },
+  {
+    hash: OUR_PAYMENT_HASH,
+    label: "XLM transfer we paid ourselves, settled through the facilitator",
+    tag: "ours, a real x402 payment",
+    arrangedHeader: false,
+    ours: true,
   },
 ];
 

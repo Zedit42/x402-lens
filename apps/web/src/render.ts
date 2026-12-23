@@ -187,15 +187,33 @@ function arrangedExampleRow(): string {
   return `<a href="${escapeHtml(href)}">Load that example header</a> <span class="tag">arranged</span>`;
 }
 
-/** The example list: four real testnet transactions, each labelled honestly. */
+/**
+ * Our own payment, named as ours.
+ *
+ * It is the one example this repository made, so the sentence beside it says
+ * that in as many words: the other rows are strangers' transactions found on
+ * Horizon, and a reader is entitled to know which is which.
+ */
+function ourPaymentNote(): string {
+  const ours = EXAMPLES.find((example) => example.ours);
+  if (ours === undefined) {
+    return "";
+  }
+  return `<p class="note">The last one is <strong>ours</strong>: a real x402 payment this project made
+on testnet with a throwaway key that existed only in memory, settled once through the public
+x402.org facilitator. The other four are other people's transactions, found by reading Horizon.</p>`;
+}
+
+/** The example list: five real testnet transactions, each labelled honestly. */
 function examples(): string {
   return `<h2>Try an example</h2>
-<p class="note">Four real transactions on testnet. The first is not an x402 payment. The second
-has the x402 exact shape and is still not a confirmed payment. The last two are SEP-41 transfers
+<p class="note">Five real transactions on testnet. The first is not an x402 payment. The second
+has the x402 exact shape and is still not a confirmed payment. The next two are SEP-41 transfers
 whose payer sent the transaction itself, which is not the x402 shape.</p>
 <p class="examples">
 ${EXAMPLES.map(exampleRow).join("\n")}
 </p>
+${ourPaymentNote()}
 <p class="note">The ledger case — a facilitator that reported a failure for a transaction the
 ledger settled — needs a receipt to compare against. Its header is <em>arranged</em>: it was
 constructed for the demo. No facilitator is known to have reported a failure for this

@@ -29,6 +29,7 @@ const EXAMPLES = {
   shaped: "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2",
   transfer: "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c",
   feeBump: "b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef",
+  ours: "f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7",
 } as const;
 
 /** Which recorded body answers which hash. */
@@ -37,6 +38,7 @@ const BODY_FOR: Record<string, string> = {
   [EXAMPLES.shaped]: "tx-x402-shaped.json",
   [EXAMPLES.transfer]: "tx-transfer.json",
   [EXAMPLES.feeBump]: "tx-transfer-fee-bump.json",
+  [EXAMPLES.ours]: "tx-ours.json",
 };
 
 if (!existsSync(join(DIST, "index.html"))) {
@@ -268,6 +270,18 @@ await page.getByRole("link", { name: /SEP-41 transfer, fee bump, payer sent it/u
 await expectText(page, "fee bump (the fee was paid by a sponsor)");
 await expectText(page, "transfer, not x402-shaped");
 
+// 5c. Our own payment: the only example this repository made. The page names it
+//     as ours and reports the four conditions, because the facilitator sourced
+//     the settlement and the payer only authorized the transfer.
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await expectText(page, "ours, a real x402 payment");
+await page.getByRole("link", { name: /XLM transfer we paid ourselves/u }).click();
+await expectText(page, "Looks like an x402 exact payment");
+await expectText(page, "All four conditions hold");
+await expectText(page, "0.1000000 XLM");
+await expectText(page, "fee bump (the fee was paid by a sponsor)");
+await page.screenshot({ path: join(SHOTS, "desktop-ours.png"), fullPage: true });
+
 // 6. Pasted input: a seed is refused with no request, and nothing echoes it back.
 const seed = await page.evaluate(() => {
   // Built in the page from a CRC16 the same way the unit tests do; no literal
@@ -330,8 +344,8 @@ if (consoleErrors.length > 0) {
 await browser.close();
 server.close();
 process.stdout.write(
-  `e2e ok: 14 checks, screenshots in demo/out/e2e/\n` +
+  `e2e ok: 15 checks, screenshots in demo/out/e2e/\n` +
     "  desktop-home.png desktop-not-x402.png desktop-shaped.png desktop-settled-banner.png\n" +
     "  desktop-receipt-mismatch.png desktop-receipt-unnamed.png desktop-not-shaped.png\n" +
-    "  mobile-settled-banner.png mobile-shaped.png\n",
+    "  desktop-ours.png mobile-settled-banner.png mobile-shaped.png\n",
 );
