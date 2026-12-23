@@ -1,0 +1,18 @@
+{
+  "name": "@x402-lens/example-pay",
+  "version": "0.0.0",
+  "description": "One real x402 payment on testnet, made on purpose. The only code in this repository that generates a keypair and signs; nothing under packages/ or apps/ may import it.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "pay": "tsx src/pay.ts"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "@x402/core": "2.34.0",
+    "@x402/stellar": "2.34.0"
+  }
+}
