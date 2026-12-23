@@ -71,6 +71,25 @@ export interface TransactionView {
   shape: X402Shape;
   header: HeaderView | null;
   /**
+   * The receipt's own transaction hash when it names a transaction other than
+   * the one this page looked up.
+   *
+   * A receipt for another transaction says nothing about this one, so it is not
+   * compared: no diagnosis is given the receipt, no banner is shown, and the
+   * page says so in a sentence of its own. `header` is null in that case.
+   */
+  headerMismatch: string | null;
+  /**
+   * True when the page was opened with `?example=header` at a hash that has no
+   * example receipt.
+   *
+   * The arranged receipt belongs to one transaction. On any other hash the
+   * parameter is dropped and the receipt block is not drawn at all: there is no
+   * receipt to talk about, and a section saying "no receipt was supplied" would
+   * invite the reader to think one was expected.
+   */
+  exampleParameterIgnored: boolean;
+  /**
    * Whether the header came from the example button rather than a paste.
    *
    * True only for `?example=header`, where the receipt is one this repository
@@ -209,6 +228,8 @@ export interface EvaluateInput {
   header: string;
   /** True when the header is the constructed example, not a user's paste. */
   headerArranged?: boolean;
+  /** True when `?example=header` was asked for at a hash it does not belong to. */
+  exampleParameterIgnored?: boolean;
   /** `fetch`, injected so tests can answer it. */
   fetchImpl: FetchLike;
 }
@@ -238,7 +259,11 @@ function contradictionOf(
  * @returns What the page should show, as data the renderer turns into markup.
  */
 export async function evaluate(input: EvaluateInput): Promise<View> {
-  const classified: HeaderInput = classifyHeaderInput(input.header);
+  // `?example=header` is dropped before anything else when it lands on a hash
+  // the arranged receipt does not belong to: there is no receipt to show, and
+  // no section saying one is missing.
+  const headerText = input.exampleParameterIgnored === true ? "" : input.header;
+  const classified: HeaderInput = classifyHeaderInput(headerText);
   if (classified.kind === "seed") {
     return { kind: "seed_refused" };
   }
@@ -251,7 +276,15 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
   }
   const record = lookup.transaction;
   const decoded = decodeEnvelope(record.envelopeXdr);
-  const header = classified.kind === "value" ? readHeader(classified.value) : null;
+  const read = classified.kind === "value" ? readHeader(classified.value) : null;
+  // A receipt that names a different transaction is not this transaction's
+  // receipt: it is dropped before any comparison, and the page says why.
+  const mismatch =
+    read !== null &&
+    read.transaction !== null &&
+    read.transaction.trim().toLowerCase() !== record.hash.toLowerCase();
+  const header = mismatch ? null : read;
+  const headerMismatch = mismatch && read !== null ? read.transaction : null;
 
   if (decoded === null) {
     return {
@@ -269,6 +302,8 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
         notTransferReason: "the transaction envelope could not be read",
         shape: { shaped: false, reason: "the envelope could not be read" },
         header,
+        headerMismatch,
+        exampleParameterIgnored: input.exampleParameterIgnored === true,
         headerArranged: header !== null && input.headerArranged === true,
         diagnosis: null,
         contradiction: null,
@@ -307,6 +342,8 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
       notTransferReason: decoded.notTransferReason,
       shape: decoded.shape,
       header,
+      headerMismatch,
+      exampleParameterIgnored: input.exampleParameterIgnored === true,
       headerArranged: header !== null && input.headerArranged === true,
       diagnosis,
       contradiction:

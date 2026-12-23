@@ -191,6 +191,48 @@ await expectText(page, "1.0000000 XLM");
 await expectText(page, "(10000000 stroops)");
 await page.screenshot({ path: join(SHOTS, "desktop-settled-banner.png"), fullPage: true });
 
+// 4b. A receipt pasted for one transaction while another is on the page is not
+//     compared: a warning replaces it, and no banner appears.
+const wrongReceipt = Buffer.from(
+  JSON.stringify({
+    success: false,
+    transaction: EXAMPLES.shaped,
+    network: "stellar:testnet",
+    errorReason: "settle_exact_stellar_transaction_failed",
+  }),
+  "utf8",
+).toString("base64");
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.fill("#hash", EXAMPLES.transfer);
+await page.fill("#header", `PAYMENT-RESPONSE: ${wrongReceipt}`);
+await page.click("button.go");
+await expectText(page, "This receipt is for a different transaction");
+await expectText(page, "It was not compared.");
+if ((await page.innerText("body")).includes("This payment settled")) {
+  fail("a receipt for another transaction raised the settlement banner");
+}
+if ((await page.innerText("body")).includes("Receipt you supplied")) {
+  fail("a receipt for another transaction was still shown as this transaction's receipt");
+}
+
+// 4c. ?example=header on a hash the arranged receipt does not belong to: the
+//     parameter is ignored and the receipt section is not drawn at all.
+await page.goto(`${BASE}/tx/${EXAMPLES.transfer}?example=header`, { waitUntil: "load" });
+await expectText(page, "transfer, not x402-shaped");
+if ((await page.innerText("body")).includes("arranged")) {
+  fail("?example=header on another hash still said arranged");
+}
+if ((await page.innerText("body")).includes("receipt")) {
+  fail("?example=header on another hash still drew a receipt section");
+}
+
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.fill("#hash", EXAMPLES.transfer);
+await page.fill("#header", `PAYMENT-RESPONSE: ${wrongReceipt}`);
+await page.click("button.go");
+await expectText(page, "This receipt is for a different transaction");
+await page.screenshot({ path: join(SHOTS, "desktop-receipt-mismatch.png"), fullPage: true });
+
 // 5. A SEP-41 transfer whose payer sent the transaction itself is not
 //    x402-shaped: the page shows the facts and refuses the shape.
 await page.goto(`${BASE}/`, { waitUntil: "load" });
@@ -199,7 +241,7 @@ await page
   .first()
   .click();
 await expectText(page, "transfer, not x402-shaped");
-await expectText(page, "No pipeline is shown");
+await expectText(page, "No pipeline is shown: this transfer is not x402-shaped.");
 await page.screenshot({ path: join(SHOTS, "desktop-not-shaped.png"), fullPage: true });
 
 // 5b. The fee-bump example: the sponsor is the fee payer, and the shape still
@@ -271,7 +313,7 @@ if (consoleErrors.length > 0) {
 await browser.close();
 server.close();
 process.stdout.write(
-  `e2e ok: 10 checks, screenshots in demo/out/e2e/\n` +
+  `e2e ok: 13 checks, screenshots in demo/out/e2e/\n` +
     "  desktop-home.png desktop-not-x402.png desktop-shaped.png desktop-settled-banner.png\n" +
-    "  desktop-not-shaped.png mobile-settled-banner.png mobile-shaped.png\n",
+    "  desktop-receipt-mismatch.png desktop-not-shaped.png mobile-settled-banner.png mobile-shaped.png\n",
 );

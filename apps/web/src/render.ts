@@ -278,8 +278,24 @@ recorded it as successful. A second payment would sit next to one that has alrea
 money.</span></div>`;
 }
 
-/** The receipt block, shown whenever the user pasted a header value. */
+/**
+ * The receipt block, shown whenever the user pasted a header value.
+ *
+ * A receipt whose `transaction` names a different transaction is not this
+ * transaction's receipt: nothing was compared, no banner is shown, and the
+ * sentence says so instead of pretending the two belong together.
+ */
 function headerBlock(view: TransactionView): string {
+  if (view.headerMismatch !== null) {
+    return `<div class="bad"><strong>This receipt is for a different transaction
+(${escapeHtml(short(view.headerMismatch))}). It was not compared.</strong><br>
+A receipt answers for the transaction it names, and this one names a hash that is not
+<code>${escapeHtml(short(view.hash))}</code>. Nothing above used it: no banner, no pipeline stage
+built from a receipt, no cause taken from it.</div>`;
+  }
+  if (view.exampleParameterIgnored) {
+    return "";
+  }
   if (view.header === null) {
     return `<p class="note">No receipt was supplied, so there is nothing to compare the ledger
 with. Paste a PAYMENT-RESPONSE value to see the comparison.</p>`;
@@ -349,9 +365,7 @@ shown here rather than one inferred from an operation this page does not recogni
       `<div class="bad"><strong>transfer, not x402-shaped</strong><br>
 This transaction calls SEP-41 <code>transfer(from, to, amount)</code> on a token contract, but it does
 not have the shape an x402 exact payment has: ${escapeHtml(view.shape.reason ?? "a condition of the shape rule failed")}.
-A facilitator builds the settlement transaction from its own account and the payer only authorizes
-the invocation, so a transfer the payer sent itself is not an x402 payment. No diagnosis is shown
-here.</div>`,
+No diagnosis is shown here.</div>`,
     );
   } else {
     parts.push(
@@ -408,7 +422,9 @@ ${kv("envelope", view.feeBump ? "fee bump (the fee was paid by a sponsor)" : "pl
   parts.push(`<h2>Pipeline</h2>`);
   if (view.diagnosis === null) {
     parts.push(
-      `<p class="note">No pipeline is shown: a diagnosis needs a transfer the page could read.</p>`,
+      view.transfer === null
+        ? `<p class="note">No pipeline is shown: a diagnosis needs a transfer the page could read.</p>`
+        : `<p class="note">No pipeline is shown: this transfer is not x402-shaped.</p>`,
     );
   } else {
     const d = view.diagnosis;

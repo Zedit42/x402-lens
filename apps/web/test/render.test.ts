@@ -132,10 +132,12 @@ describe("a pasted receipt is treated as untrusted text", () => {
     );
     const header = receipt({
       success: false,
-      transaction: payload,
+      // The transaction field names this transaction, so the receipt is
+      // compared; the payload rides in the free-text fields instead.
+      transaction: SHAPED,
       errorReason: payload,
       payer: payload,
-      network: "stellar:testnet",
+      network: payload,
     });
     const view = await evaluate({
       hash: SHAPED,
@@ -155,6 +157,28 @@ describe("a pasted receipt is treated as untrusted text", () => {
     const unescaped = html.replace(/&lt;[^&]*?&gt;/g, "");
     expect(unescaped).not.toContain("onerror");
     expect(unescaped).not.toContain("<img");
+  });
+
+  it("escapes a payload in the transaction field of a mismatched receipt too", async () => {
+    const payload = "<img src=x onerror=alert(1)>";
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: `PAYMENT-RESPONSE: ${receipt({ success: false, transaction: payload })}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This receipt is for a different transaction");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("&lt;img");
+    const unescaped = html.replace(/&lt;[^&]*?&gt;/g, "");
+    expect(unescaped).not.toContain("onerror");
   });
 
   it("escapes a payload in an unreadable receipt's problem text too", async () => {
@@ -274,7 +298,7 @@ describe("the pipeline block", () => {
     const html = renderTransaction(view.transaction);
     expect(html).toContain("transfer, not x402-shaped");
     expect(html).toContain("the payer is the transaction&#39;s own source");
-    expect(html).toContain("No pipeline is shown");
+    expect(html).toContain("No pipeline is shown: this transfer is not x402-shaped.");
     // The page must not tell the facilitator story about a transaction its own
     // sender sourced.
     expect(html).not.toContain("Looks like an x402 exact payment");
@@ -435,6 +459,108 @@ describe("a known native asset is named, an unknown one is not", () => {
         "s, not the payer" +
         String.fromCharCode(39) +
         "s",
+    );
+  });
+});
+
+describe("a receipt for another transaction", () => {
+  it("warns instead of comparing, and shows no banner and no pipeline from it", async () => {
+    // The arranged receipt names e142..., the page is the trade call: the two
+    // do not belong together, so nothing is compared.
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
+    );
+    const view = await evaluate({
+      hash: NOT_X402,
+      header: ARRANGED_HEADER_LINE,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This receipt is for a different transaction");
+    expect(html).toContain("It was not compared.");
+    expect(html).not.toContain("This payment settled");
+    expect(html).not.toContain("Receipt you supplied");
+    // The hash the receipt names is shortened, never printed in full.
+    expect(html).not.toContain(ARRANGED_HEADER_VALUE);
+  });
+
+  it("warns on the shaped transaction when the receipt names some other hash", async () => {
+    const other = "b".repeat(64);
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: `PAYMENT-RESPONSE: ${receipt({
+        success: false,
+        transaction: other,
+        errorReason: "settle_exact_stellar_transaction_failed",
+      })}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This receipt is for a different transaction");
+    expect(html).not.toContain("This payment settled");
+    expect(html).toContain("Looks like an x402 exact payment");
+  });
+
+  it("draws no receipt section at all when ?example=header lands elsewhere", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: ARRANGED_HEADER_LINE,
+      headerArranged: true,
+      exampleParameterIgnored: true,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).not.toContain("Example receipt (arranged)");
+    expect(html).not.toContain("No receipt was supplied");
+    expect(html).not.toContain("This receipt is for a different transaction");
+    expect(html).not.toContain("arranged");
+  });
+
+  it("says the pipeline is hidden because the transfer is not x402-shaped", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("No pipeline is shown: this transfer is not x402-shaped.");
+    expect(html).not.toContain("a diagnosis needs a transfer the page could read");
+  });
+
+  it("states the failed condition once, not twice", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html.match(/the payer is the transaction&#39;s own source/g)).toHaveLength(1);
+    expect(html).not.toContain(
+      "A facilitator builds the settlement transaction from its own account",
     );
   });
 });

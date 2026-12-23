@@ -226,7 +226,9 @@ describe("evaluate", () => {
     expect(view.transaction.contradiction).toBeNull();
   });
 
-  it("shows the receipt on the trade call and still diagnoses nothing", async () => {
+  it("does not compare a receipt that names a different transaction", async () => {
+    // The arranged receipt names e142...; on the trade call it is another
+    // transaction's receipt, so it is dropped before anything is compared.
     const mock = mockFetch((url) =>
       url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
     );
@@ -239,7 +241,59 @@ describe("evaluate", () => {
     if (view.kind !== "tx") {
       return;
     }
+    expect(view.transaction.header).toBeNull();
+    expect(view.transaction.headerMismatch).toBe(SHAPED);
+    expect(view.transaction.contradiction).toBeNull();
+  });
+
+  it("drops the arranged receipt entirely when ?example=header lands on another hash", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+    );
+    const view = await evaluate({
+      hash: TRANSFER,
+      header: ARRANGED_HEADER_LINE,
+      headerArranged: true,
+      exampleParameterIgnored: true,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    expect(view.transaction.header).toBeNull();
+    expect(view.transaction.headerMismatch).toBeNull();
+    expect(view.transaction.headerArranged).toBe(false);
+    expect(view.transaction.exampleParameterIgnored).toBe(true);
+    expect(view.transaction.diagnosis).toBeNull();
+  });
+
+  it("keeps a receipt that names this transaction and still diagnoses nothing", async () => {
+    // The trade call has no transfer, so no diagnosis is given whatever the
+    // receipt says; a receipt that names this transaction is still shown.
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
+    );
+    const own = Buffer.from(
+      JSON.stringify({
+        success: false,
+        transaction: NOT_X402,
+        network: "stellar:testnet",
+        errorReason: "settle_exact_stellar_transaction_failed",
+      }),
+      "utf8",
+    ).toString("base64");
+    const view = await evaluate({
+      hash: NOT_X402,
+      header: `PAYMENT-RESPONSE: ${own}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
     expect(view.transaction.header?.success).toBe(false);
+    expect(view.transaction.headerMismatch).toBeNull();
     expect(view.transaction.diagnosis).toBeNull();
   });
 });

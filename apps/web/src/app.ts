@@ -5,7 +5,8 @@
  *
  *   /                  the landing page with the form
  *   /tx/<hash>         one transaction (with `?example=header` for the arranged
- *                      ledger-case receipt)
+ *                      ledger-case receipt, and only at the one hash that
+ *                      receipt belongs to)
  *
  * A header value is never put in the URL and never stored. When the form is
  * submitted the hash goes in the address bar and the header is handed straight
@@ -21,7 +22,7 @@
 
 import { classifyHashInput } from "./input.js";
 import { evaluate } from "./evaluate.js";
-import { ARRANGED_HEADER_LINE } from "./examples.js";
+import { ARRANGED_HEADER_LINE, X402_SHAPED_HASH } from "./examples.js";
 import { renderBadInput, renderHome, renderView } from "./render.js";
 
 /** The element the page is drawn into. */
@@ -82,6 +83,7 @@ async function showTransaction(
   hash: string,
   header: string,
   headerArranged = false,
+  exampleParameterIgnored = false,
 ): Promise<void> {
   const classified = classifyHashInput(hash);
   if (classified.kind !== "hash") {
@@ -92,6 +94,7 @@ async function showTransaction(
     hash: classified.hash,
     header,
     headerArranged,
+    exampleParameterIgnored,
     fetchImpl: (url, init) => globalThis.fetch(url, init),
   });
   draw(renderView(view));
@@ -125,10 +128,16 @@ async function main(): Promise<void> {
     showHome();
     return;
   }
+  // The arranged receipt belongs to one transaction. Asked for anywhere else,
+  // the parameter is dropped and the receipt section is not drawn: a receipt
+  // for another transaction says nothing about this one.
+  const useExample =
+    current.exampleHeader && current.hash.trim().toLowerCase() === X402_SHAPED_HASH;
   await showTransaction(
     current.hash,
-    current.exampleHeader ? ARRANGED_HEADER_LINE : "",
-    current.exampleHeader,
+    useExample ? ARRANGED_HEADER_LINE : "",
+    useExample,
+    current.exampleHeader && !useExample,
   );
 }
 
