@@ -944,3 +944,96 @@ contains `submitTransaction`, `sendTransaction`, `Keypair.fromSecret`,
 greps the built file for the same six. Nothing in `apps/web` can sign: the
 eslint block refuses the SDK, the x402 runtime and the examples, and the build
 is a browser bundle with no Node builtins in it.
+
+## 31. The x402 shape rule: four conditions, not "is it a transfer"
+
+§29 recorded the public page as treating any single SEP-41
+`transfer(from, to, amount)` as an x402 shape match. That was wrong, and the
+example set was wrong with it: `8eaa21fb…` and `b186cacc…` were offered as
+"shape only" examples, and the arranged ledger-case receipt was hung on
+`8eaa21fb…`, when neither is a payment a facilitator would ever settle.
+
+**Why they are not.** A facilitator builds the settlement transaction from its
+own account: `@x402/stellar` 2.34.0 `dist/cjs/exact/facilitator/index.js:311`
+selects a signer, `:321` reads that account from the network
+(`server.getAccount(signer.address)`), and `:322` rebuilds the transaction with
+`new TransactionBuilder(facilitatorAccount, …)` — the facilitator's account is the
+source — while the payer only signs the authorization entry. So in a real x402 payment the transaction source is the
+facilitator and `transfer.from` is the payer — two different accounts. In
+`8eaa21fb…` the source *is* `transfer.from` (`GC4AHT7O…`) and the authorization
+entry's credentials are `sorobanCredentialsSourceAccount`; in `b186cacc…` a
+sponsor pays the fee but the inner source is still `GDEDGFSQ…` = `transfer.from`,
+and its entry is `source_account` too. The payer sent those transactions itself.
+Calling them x402-shaped told a reader a facilitator had settled them.
+
+**The rule now, and where it comes from.** The facilitator's own verification
+checks the things this page can see from an envelope, in this order:
+
+| condition | source |
+| --- | --- |
+| one operation, `invokeHostFunction`, `invoke_contract` | `exact/facilitator/index.js:460`, `:464`, `:474` |
+| function name `transfer`, three arguments | `:483` |
+| `from` is not the facilitator's address | `:491` |
+| an authorization entry exists | `:690` |
+| its credentials name an address (`ADDRESS` / `ADDRESS_V2`), not `source_account` | `:692`, and `getAddressCredentials` in `dist/cjs/index.js:219` |
+| root invocation has no sub-invocations | `:714` |
+| the payer signed it | `:727` |
+
+The page cannot ask the last two things of the chain — whether a signature is
+present needs the simulation, not the envelope — so the shape rule keeps the
+four it can read from the envelope's own bytes: `transfer` with three arguments;
+`transfer.from` is not the transaction's own source; an authorization entry names
+`transfer.from` as the address that signed; the root invocation has zero
+sub-invocations. (The full facilitator also checks `contractAddress ===
+requirements.asset` and the recipient and amount, `:480`, `:496`, `:505`; those are
+comparisons against the 402 requirements, which this page never has.) `xdr.ts` now walks
+`SorobanAuthorizationEntry` (credentials arm, `SorobanAddressCredentials`,
+`SorobanAuthorizedInvocation` and its `SorobanAuthorizedFunction` union, the
+delegate signatures of `ADDRESS_WITH_DELEGATES`) to read them. It reads what it
+skips rather than refusing an arm it does not interpret, because an unused
+`ScVal` signature — `scvVec[scvMap]` in `e1428dc4…` — is what made the first
+attempt fail: an earlier version of the reader stopped at the arms a transfer
+needs and lost the entry's address.
+
+**What a match means.** `shapeOf()` returns `shaped` plus the failed condition.
+The page then says one of three things: "Looks like an x402 exact payment" (all
+four hold; still "does not confirm an x402 payment was made"), "transfer, not
+x402-shaped" (the call is a transfer, a condition fails; the failed condition is
+printed and **no diagnosis is shown**), or "This transaction does not look like
+an x402 exact payment on Stellar" (not a transfer at all). `evaluate()` diagnoses
+only in the first case, so the page can no longer tell the facilitator story
+about a transaction its own sender sourced.
+
+**The examples were re-searched, not assumed.** Horizon testnet and mainnet were
+scanned, 20 000 operations each (100 pages of 200), for `invoke_host_function`
+operations whose function name was `transfer`. Testnet: 314 transfers, of which
+4 had both `from` and `to` as account addresses and met the four conditions;
+mainnet: 8 transfers, none meeting them. The four are `e1428dc4…` (ledger
+6389637), `e4ab4ddd…` (6389636), `90781117…` (6389629) and `398a8515…` (6389627);
+`e1428dc4…`, the newest, is the positive example and the other three are spare.
+The scan overshot a two-attempt limit — the first two attempts read the wrong
+`parameters` index and returned zero — and that is recorded rather than smoothed
+over. Two of the four share a (from, to, amount) pair, which says nothing about
+who paid twice and is not claimed as evidence of anything.
+
+**The asset is XLM, not USDC.** `Asset.native().contractId(Networks.TESTNET)`
+is `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`, which is the
+contract `e1428dc4…` transfers, so the amount is 1.0000000 XLM (10 000 000
+stroops). The SDK's testnet default asset
+(`CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA`) is a different
+contract and is not what this transaction moved. The example, the fourth
+`examples/broken` scenario and the arranged receipt all say XLM.
+
+**The fourth scenario now says both halves.** Its fixture reads
+`"realTestnet": true` — the ledger half is a real testnet settlement with the
+x402 shape — and its summary says so in one line: *"Real x402-shaped settlement
+on testnet. The facilitator reply is arranged."* No facilitator is known to have
+reported a failure for `e1428dc4…`; the reply was constructed, and the arranged
+header's payer and hash were regenerated for the new transaction. The README
+also says in one line that the transaction is not ours: it was found by scanning
+Horizon, and who made it is not known here.
+
+**Not searched, on purpose.** The page does not look for other transactions with
+the same payer, payee and amount, and claims nothing about a second payment.
+That would need a wider Horizon query than one hash and would be a guess dressed
+as evidence. `SDK_NOTES` §25's `traceCorrelation: "parameters"` limit is unchanged.

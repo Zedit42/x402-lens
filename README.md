@@ -147,7 +147,7 @@ rule set refuses signing primitives inside the packages.
 | `missing-trustline` | **real testnet**, ledger 6371468 | `TrustlineMissingError` before signing | `failed` / `no_trustline` |
 | `insufficient-balance` | **real testnet**, ledger 6371468 | `InsufficientBalanceError` before signing | `failed` / `insufficient_balance` |
 | `no-payment-response` | **arranged** — local stub resource server | 402 with neither receipt header | `failed` / `payment_response_missing` |
-| `ledger-success-facilitator-failed` | **arranged reply + real ledger lookup** | facilitator says `settle_exact_stellar_transaction_failed`, ledger recorded the hash `SUCCESS` | `ok` / `cause: null`, `retryable: false` |
+| `ledger-success-facilitator-failed` | **real testnet transaction, ledger 6389637**, with an **arranged facilitator reply** | facilitator says `settle_exact_stellar_transaction_failed`, ledger recorded the hash `SUCCESS` | `ok` / `cause: null`, `retryable: false` |
 
 **Two of the four are arranged, and both say so in their fixture.**
 `no-payment-response` is a constructed state: its fixture says
@@ -157,15 +157,22 @@ a real one is not possible; the script starts a local HTTP server that answers
 402 and withholds the header. The fixture is not passed off as a capture.
 
 `ledger-success-facilitator-failed` is the case the tool exists for, and it is
-the only scenario whose *outcome* is not a failure. The facilitator reply is
-constructed — 2.34.0 will not produce that contradiction on its own — while the
-ledger side is real: the fixture's hash
-(`7eb6ac0c…4e01cf095d`) was read with `getTransaction` against
-`soroban-testnet.stellar.org` and came back `SUCCESS` at ledger 6371586. The
-fixture records both facts: `"source": "arranged-ledger-lookup"`,
-`"realTestnet": false`, and the caller-supplied `resolution` that says the ledger
-answered. Drop that resolution and the same reply diagnoses as
-`settlement_pending` with `retryable: false` — an assertion in the test suite.
+the only scenario whose *outcome* is not a failure. Its ledger side is a real
+testnet transaction with the x402 exact shape:
+`e1428dc4…6ef07cb2`, ledger 6389637, 1.0000000 XLM, a SEP-41 transfer whose
+payer (`GAUVRPKP…`) is not the transaction's source, whose authorization entry
+names that payer, and whose root invocation has no sub-invocations. Its
+**facilitator reply is arranged**: no facilitator is known to have reported a
+failure for this transaction, and the header was constructed for the demo. The
+fixture says both in one line — *"Real x402-shaped settlement on testnet. The
+facilitator reply is arranged."* — records `"source": "arranged-ledger-lookup"`
+and `"realTestnet": true` (the ledger half is real), and carries the
+caller-supplied `resolution`. Drop that resolution and the same reply diagnoses
+as `settlement_pending` with `retryable: false` — an assertion in the test suite.
+
+**The transaction is not ours.** `e1428dc4…` was found by scanning Horizon for a
+transfer with the x402 shape; who made that payment, and why, is not known to
+this repository. It is cited as an example, not as our own settlement.
 
 **Scenarios 1 and 2 need no seed at all.** The failure happens inside the
 client's own simulation check, before any signature is requested
@@ -263,12 +270,18 @@ and `deliver` happen off-chain and are rendered grey and labelled **"not
 observable from the ledger"** rather than filled in from the outcome. Nothing is
 inferred for a stage nobody observed.
 
-**The x402 detection is a shape match, not a verdict.** A transaction whose
-operation is a single SEP-41 `transfer(from, to, amount)` gets the sentence
-"Matches the SEP-41 transfer shape used by x402 exact payments. This does not
-confirm an x402 payment was made." Anything else gets "This transaction does not
-look like an x402 exact payment on Stellar", its basic facts, and **no
-diagnosis** — the page does not guess from an operation it does not recognise.
+**The x402 detection is a shape rule, not a verdict.** Four conditions, taken
+from the facilitator's own verification
+(`@x402/stellar` 2.34.0 `dist/cjs/exact/facilitator/index.js:475-716`): the call
+is `transfer` with three arguments; `transfer.from` is **not** the transaction's
+own source (a facilitator builds the settlement from its own account and the
+payer only authorizes the invocation); an authorization entry names the payer as
+the address that signed; and the root invocation carries no sub-invocations.
+A transaction that meets all four gets "Looks like an x402 exact payment" and
+"does not confirm an x402 payment was made". A SEP-41 transfer that fails one of
+them gets **"transfer, not x402-shaped"** with the failed condition named, its
+facts, and **no diagnosis**. Anything else gets "This transaction does not look
+like an x402 exact payment on Stellar" and no diagnosis.
 
 **The case it exists for.** Paste a `PAYMENT-RESPONSE` (or `X-PAYMENT-RESPONSE`)
 value in the second box and it is handed to core's `diagnose()`. If the receipt
@@ -301,12 +314,16 @@ Five screenshots are written to `demo/out/e2e/` (gitignored). This is what prove
 the shipped document loads its bundle under the CSP it ships with: a blocked
 script would leave `#app` empty and fail the first assertion.
 
-**The examples** are three real testnet transactions, each labelled with what it
-is: `7eb6ac0c…` is a contract call to `trade` and is the negative example;
-`8eaa21fb…` and `b186cacc…` match the SEP-41 transfer shape (the second with a
-fee bump) and carry the badge "shape only". The ledger case's header is
-**arranged** — constructed for the demo, not captured from a facilitator — and
-the word appears only on that example's button, never on a value a user pastes.
+**The examples** are four real testnet transactions, each labelled with what it
+is: `7eb6ac0c…` is a contract call to `trade` (not an x402 payment);
+`e1428dc4…` has the x402 exact shape and carries the badge "x402 shape";
+`8eaa21fb…` and `b186cacc…` (the second with a fee bump) are SEP-41 transfers
+whose payer sent the transaction itself, and carry the badge "transfer, not
+x402-shaped". Matching the shape confirms nothing about whether an x402 payment
+was made. The ledger case's header is **arranged** — constructed for the demo,
+and no facilitator is known to have reported a failure for this transaction —
+and the word appears only on that example's button, never on a value a user
+pastes.
 
 ## Where we differ from the spec
 
@@ -462,6 +479,20 @@ tool description, the README and the spec notes.
     refused outright, and the bundle is grepped in CI for six forbidden symbols.
     `SDK_NOTES` §30.
 
+24. **"x402 shape" means four conditions, not "it calls transfer".** §5 asks the
+    public page to recognise a payment; the first version treated any single
+    SEP-41 `transfer(from, to, amount)` as a shape match and offered two
+    payer-sourced transfers as examples. A facilitator builds the settlement from
+    its own account (`@x402/stellar` `exact/facilitator/index.js:321`, `:322`), so a
+    transfer whose payer IS the transaction source was never an x402 payment. The
+    page now applies the four conditions a facilitator's own verification applies
+    (`:460`-`:716`): transfer with three arguments, payer not the source, an
+    authorization entry naming the payer, no sub-invocations — and says
+    "transfer, not x402-shaped" with the failed condition named, showing no
+    diagnosis. The examples were re-searched over 20 000 operations of each
+    network; `e1428dc4…` is the one positive example, and `8eaa21fb…` and
+    `b186cacc…` are now negative examples. `SDK_NOTES` §31.
+
 ## Measured numbers
 
 Every number below was measured on the machine and runtime named here, with
@@ -535,8 +566,11 @@ source:
 - **The public page cannot see most of the pipeline.** Of the six stages only
   `confirm` is on the ledger; the other five are marked "not observable from the
   ledger" rather than filled in. An x402 verdict is also out of reach without a
-  receipt: the SEP-41 `transfer(from,to,amount)` shape is all the page can read
-  and it says so ("shape only").
+  receipt: the four-condition shape rule is all the page can read, and it says so
+  — a transaction that meets it is "x402 shape", not a confirmed payment.
+- **The page does not look for sibling transactions.** Two payments with the same
+  payer, payee and amount are not searched for or compared on Horizon; the page
+  reads the one hash it is given and says nothing about any other.
 - **Public Horizon is rate-limited and not an archive.** The page makes up to two
   unauthenticated GETs per lookup with a 3-second deadline each; a slow or
   rate-limited Horizon turns into "indeterminate", never into "failed".
@@ -562,18 +596,21 @@ source:
   sets `busy_timeout = 5000` and a test opens two connections to one file, but
   the multi-process case (the MCP server writing while the explorer reads) has
   not been measured.
-- **Two of the four scenarios are arranged, not observed.** `no-payment-response`
-  is a constructed state: a well-behaved facilitator always echoes the receipt
-  header, so no real capture of this failure exists, and the fixture records its
-  source as a local stub resource server with `"realTestnet": false`.
-  `ledger-success-facilitator-failed` is the same kind of thing on the reply
-  side — 2.34.0 does not hand back that contradiction by itself — while its
-  ledger half is a real `getTransaction` call against `soroban-testnet` for hash
-  `7eb6ac0c…4e01cf095d` (ledger 6371586). Its fixture says
-  `"source": "arranged-ledger-lookup"`, `"realTestnet": false`, and carries the
-  recorded `resolution` that the diagnosis rests on. Only `missing-trustline` and
-  `insufficient-balance` are real testnet captures (ledger 6371468), and they
-  need no seed — the client throws before signing.
+- **Two of the four scenarios have arranged parts.** `no-payment-response` is a
+  constructed state: a well-behaved facilitator always echoes the receipt header,
+  so no real capture of this failure exists, and the fixture records its source
+  as a local stub resource server with `"realTestnet": false`.
+  `ledger-success-facilitator-failed` has a **real testnet transaction** as its
+  ledger half (`e1428dc4…6ef07cb2`, ledger 6389637, 1.0000000 XLM, x402 exact
+  shape) and an **arranged facilitator reply**: no facilitator is known to have
+  reported a failure for that transaction, and the header was constructed for the
+  demo. Its fixture says so ("Real x402-shaped settlement on testnet. The
+  facilitator reply is arranged."), sets `"realTestnet": true` for the ledger
+  half, and carries the recorded `resolution` the diagnosis rests on. The
+  transaction was not made by us: it was found by scanning Horizon, and whose
+  payment it is is not known. Only `missing-trustline` and `insufficient-balance`
+  are real testnet captures of a client failure (ledger 6371468), and they need
+  no seed — the client throws before signing.
 - **One branch of the ledger read is untested against the network.**
   `readTransaction` returns `outcome: "unknown"` for a status it does not
   recognise; that path is covered by a mock and has never been seen live.
