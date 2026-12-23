@@ -116,6 +116,12 @@ type ScVal =
   | { type: "u32"; value: number }
   | { type: "other" };
 
+/** How deep an `ScVal` may nest before the reader gives up. */
+const MAX_SCVAL_DEPTH = 32;
+
+/** How many authorization entries a transaction may carry before it is refused. */
+const MAX_AUTH_ENTRIES = 16;
+
 /** `SCValType` arms. */
 const SCV_U32 = 3;
 const SCV_I32 = 4;
@@ -130,7 +136,13 @@ const SCV_I256 = 12;
 const SCV_BYTES = 13;
 const SCV_STRING = 14;
 const SCV_SYMBOL = 15;
+const SCV_VEC = 16;
+const SCV_MAP = 17;
 const SCV_ADDRESS = 18;
+const SCV_CONTRACT_INSTANCE = 19;
+const SCV_LEDGER_KEY_CONTRACT_INSTANCE = 20;
+const SCV_LEDGER_KEY_NONCE = 21;
+const SCV_EXECUTABLE_TAG = 22;
 
 /** Hex of a byte array, lowercase. */
 function hexOf(bytes: Uint8Array): string {
@@ -148,8 +160,49 @@ function readI128(c: Cursor): string {
   return ((hi << 64n) | lo).toString();
 }
 
-/** Reads one `ScVal`, consuming exactly its bytes whatever the arm. */
-function readScVal(c: Cursor): ScVal {
+/** Reads a `ContractExecutable` union, skipping whatever it carries. */
+function readContractExecutable(c: Cursor): void {
+  const arm = c.u32();
+  if (arm === 0) {
+    c.take(32); // wasm hash
+    return;
+  }
+  if (arm === 1) {
+    return; // the Stellar asset contract: no payload
+  }
+  if (arm === 2) {
+    readScAddress(c); // executable_owner
+    c.string(); // tag
+    return;
+  }
+  throw new Error(`unsupported ContractExecutable arm ${String(arm)}`);
+}
+
+/** Reads an optional `Map<SCVal, SCVal>`, skipping it. */
+function readScMap(c: Cursor, depth: number): void {
+  const present = c.u32();
+  if (present !== 1) {
+    return;
+  }
+  const count = c.u32();
+  for (let i = 0; i < count; i++) {
+    readScVal(c, depth + 1);
+    readScVal(c, depth + 1);
+  }
+}
+
+/**
+ * Reads one `ScVal`, consuming exactly its bytes whatever the arm.
+ *
+ * Every arm is walked, not only the three a transfer reads: an authorization
+ * entry carries an arbitrary `SCVal` signature, and a reader that gave up on the
+ * arms it does not interpret would lose the entry's address. The arms whose
+ * value the page never shows are decoded for their length alone.
+ */
+function readScVal(c: Cursor, depth = 0): ScVal {
+  if (depth > MAX_SCVAL_DEPTH) {
+    throw new Error("ScVal nested too deeply");
+  }
   const arm = c.u32();
   switch (arm) {
     case 0: // bool
@@ -157,6 +210,9 @@ function readScVal(c: Cursor): ScVal {
       c.take(4);
       return { type: "other" };
     case 1: // void
+      return { type: "other" };
+    case 2: // error: ScError { type: u32; code: u32 }
+      c.take(8);
       return { type: "other" };
     case SCV_U32:
       return { type: "u32", value: c.u32() };
@@ -184,8 +240,34 @@ function readScVal(c: Cursor): ScVal {
       return { type: "str", value: c.string() };
     case SCV_SYMBOL:
       return { type: "sym", value: c.string() };
+    case SCV_VEC: {
+      const present = c.u32();
+      if (present === 1) {
+        const count = c.u32();
+        for (let i = 0; i < count; i++) {
+          readScVal(c, depth + 1);
+        }
+      }
+      return { type: "other" };
+    }
+    case SCV_MAP:
+      readScMap(c, depth);
+      return { type: "other" };
     case SCV_ADDRESS:
       return { type: "address", value: readScAddress(c) };
+    case SCV_CONTRACT_INSTANCE: {
+      readContractExecutable(c);
+      readScMap(c, depth);
+      return { type: "other" };
+    }
+    case SCV_LEDGER_KEY_CONTRACT_INSTANCE:
+      return { type: "other" };
+    case SCV_LEDGER_KEY_NONCE:
+      c.take(8); // ScNonceKey { int64 nonce }
+      return { type: "other" };
+    case SCV_EXECUTABLE_TAG:
+      c.string();
+      return { type: "other" };
     default:
       throw new Error(`unsupported ScVal arm ${String(arm)}`);
   }
@@ -203,6 +285,27 @@ export interface DecodedTransfer {
   amount: string;
 }
 
+/**
+ * Whether a transfer has the x402 exact shape.
+ *
+ * Four conditions, taken from the facilitator's own verification
+ * (`@x402/stellar` 2.34.0 `dist/cjs/exact/facilitator/index.js:475-716`), and
+ * nothing more: a facilitator builds the settlement transaction from its own
+ * account and the payer only authorizes the invocation, so a transfer whose
+ * source IS the payer was never an x402 payment however much it looks like one.
+ *
+ *  1. the call is `transfer` with three arguments;
+ *  2. `transfer.from` is not the transaction's own source;
+ *  3. an authorization entry names `transfer.from` as the address that signed;
+ *  4. the root invocation carries no sub-invocations.
+ */
+export interface X402Shape {
+  /** Whether all four conditions hold. */
+  shaped: boolean;
+  /** Which condition failed, when one did. */
+  reason: string | null;
+}
+
 /** What the envelope decode found. */
 export interface DecodedTransaction {
   /** Fee source account, `G…`: the fee-bump sponsor when there is one. */
@@ -217,6 +320,10 @@ export interface DecodedTransaction {
   transfer: DecodedTransfer | null;
   /** Why there is no readable transfer, when there is not. */
   notTransferReason: string | null;
+  /** The authorization entries the operation carried, when they were read. */
+  entries: DecodedAuthEntry[] | null;
+  /** The x402 shape check over the transfer and the entries. */
+  shape: X402Shape;
 }
 
 /** `EnvelopeType` arms. */
@@ -300,10 +407,188 @@ function readMemo(c: Cursor): void {
   throw new Error(`unsupported Memo arm ${String(arm)}`);
 }
 
+/** One authorization entry, as much as the x402 shape rule needs. */
+export interface DecodedAuthEntry {
+  /** Which kind of credentials the entry carries. */
+  credentials: "source_account" | "address" | "delegates";
+  /** The address that authorized the invocation, when the credentials name one. */
+  address: string | null;
+  /** How many sub-invocations the root invocation lists. */
+  subInvocations: number;
+}
+
 /** What one operation yielded. */
 interface DecodedOperation {
   transfer: DecodedTransfer | null;
   reason: string | null;
+  /** The authorization entries, when the operation carried a readable transfer. */
+  entries?: DecodedAuthEntry[];
+}
+
+/** How deep a delegation chain or an invocation tree may nest before the reader gives up. */
+const MAX_AUTH_DEPTH = 8;
+
+/** Reads one `AccountID`, which is a `PublicKey` union: arm 0, then the key. */
+function readAccountId(c: Cursor): string {
+  const arm = c.u32();
+  if (arm !== 0) {
+    throw new Error(`unsupported PublicKey arm ${String(arm)}`);
+  }
+  return encodeAccountStrkey(c.take(32));
+}
+
+/** Reads `Asset`, the asset a contract-id preimage is built from. */
+function readAsset(c: Cursor): void {
+  const arm = c.u32();
+  if (arm === 0) {
+    return;
+  }
+  if (arm === 1) {
+    c.take(4); // assetCode[4]
+    readAccountId(c); // issuer
+    return;
+  }
+  if (arm === 2) {
+    c.take(12); // assetCode[12]
+    readAccountId(c); // issuer
+    return;
+  }
+  throw new Error(`unsupported Asset arm ${String(arm)}`);
+}
+
+/** Reads `ContractIDPreimage`, skipping whatever it carries. */
+function readContractIdPreimage(c: Cursor): void {
+  const arm = c.u32();
+  if (arm === 0) {
+    readScAddress(c); // address
+    c.take(32); // salt
+    return;
+  }
+  if (arm === 1) {
+    readAsset(c);
+    return;
+  }
+  throw new Error(`unsupported ContractIDPreimage arm ${String(arm)}`);
+}
+
+/** Reads `SorobanAddressCredentials` and returns the address that signed. */
+function readAddressCredentials(c: Cursor): DecodedAddress {
+  const address = readScAddress(c);
+  c.take(8); // nonce
+  c.take(4); // signatureExpirationLedger
+  readScVal(c); // signature
+  return address;
+}
+
+/** Reads one `SorobanDelegateSignature`, walking its nested delegates. */
+function readDelegateSignature(c: Cursor, depth: number): void {
+  if (depth > MAX_AUTH_DEPTH) {
+    throw new Error("delegate signatures nested too deeply");
+  }
+  readScAddress(c); // address
+  readScVal(c); // signature
+  const nested = c.u32();
+  if (nested > MAX_AUTH_DEPTH) {
+    throw new Error("delegate signatures nested too deeply");
+  }
+  for (let i = 0; i < nested; i++) {
+    readDelegateSignature(c, depth + 1);
+  }
+}
+
+/** Reads `SorobanCredentials`, the arm that says who authorized the invocation. */
+function readCredentials(c: Cursor): Pick<DecodedAuthEntry, "credentials" | "address"> {
+  const arm = c.u32();
+  if (arm === 0) {
+    // SOROBAN_CREDENTIALS_SOURCE_ACCOUNT: the transaction's own source signed.
+    return { credentials: "source_account", address: null };
+  }
+  if (arm === 1 || arm === 2) {
+    // ADDRESS and ADDRESS_V2 carry the same struct; both name the signer.
+    const signer = readAddressCredentials(c);
+    return { credentials: "address", address: signer.address };
+  }
+  if (arm === 3) {
+    const signer = readAddressCredentials(c);
+    const delegates = c.u32();
+    if (delegates > MAX_AUTH_ENTRIES) {
+      throw new Error("too many delegates in an authorization entry");
+    }
+    for (let i = 0; i < delegates; i++) {
+      readDelegateSignature(c, 0);
+    }
+    return { credentials: "delegates", address: signer.address };
+  }
+  throw new Error(`unsupported SorobanCredentials arm ${String(arm)}`);
+}
+
+/** Reads `SorobanAuthorizedFunction`, skipping whichever arm it is. */
+function readAuthorizedFunction(c: Cursor): void {
+  const arm = c.u32();
+  if (arm === 0) {
+    readScAddress(c); // contractAddress
+    c.string(); // functionName
+    const args = c.u32();
+    for (let i = 0; i < args; i++) {
+      readScVal(c);
+    }
+    return;
+  }
+  if (arm === 1) {
+    readContractIdPreimage(c);
+    readContractExecutable(c);
+    return;
+  }
+  if (arm === 2) {
+    readContractIdPreimage(c);
+    readContractExecutable(c);
+    const args = c.u32();
+    for (let i = 0; i < args; i++) {
+      readScVal(c);
+    }
+    return;
+  }
+  throw new Error(`unsupported SorobanAuthorizedFunction arm ${String(arm)}`);
+}
+
+/** Reads `SorobanAuthorizedInvocation`, returning how many sub-invocations it lists. */
+function readAuthorizedInvocation(c: Cursor, depth: number): number {
+  if (depth > MAX_AUTH_DEPTH) {
+    throw new Error("authorized invocations nested too deeply");
+  }
+  readAuthorizedFunction(c);
+  const sub = c.u32();
+  if (sub > MAX_AUTH_ENTRIES) {
+    throw new Error("too many sub-invocations in an authorization entry");
+  }
+  for (let i = 0; i < sub; i++) {
+    readAuthorizedInvocation(c, depth + 1);
+  }
+  return sub;
+}
+
+/**
+ * Reads the operation's `SorobanAuthorizationEntry` list.
+ *
+ * The list is read in full because the x402 facilitator's own verification does
+ * the same: it refuses a payload with no authorization entry, with credentials
+ * that name no address, or with sub-invocations
+ * (`@x402/stellar` 2.34.0 `dist/cjs/exact/facilitator/index.js:690`, `:714`).
+ * A page that ignored them would call a transaction x402-shaped when the
+ * facilitator would reject it.
+ */
+function readAuthEntries(c: Cursor): DecodedAuthEntry[] {
+  const count = c.u32();
+  if (count > MAX_AUTH_ENTRIES) {
+    throw new Error(`${String(count)} authorization entries is more than this reader accepts`);
+  }
+  const entries: DecodedAuthEntry[] = [];
+  for (let i = 0; i < count; i++) {
+    const who = readCredentials(c);
+    const subInvocations = readAuthorizedInvocation(c, 0);
+    entries.push({ credentials: who.credentials, address: who.address, subInvocations });
+  }
+  return entries;
 }
 
 /** Reads `HostFunction`, only the invoke-contract arm. */
@@ -344,6 +629,7 @@ function readHostFunction(c: Cursor): DecodedOperation {
   if (amount?.type !== "i128") {
     return { transfer: null, reason: "the transfer amount is not an i128" };
   }
+  const entries = readAuthEntries(c);
   return {
     transfer: {
       contract: contract.address,
@@ -352,6 +638,7 @@ function readHostFunction(c: Cursor): DecodedOperation {
       amount: amount.value,
     },
     reason: null,
+    entries,
   };
 }
 
@@ -377,6 +664,7 @@ interface TransactionBody {
   operationCount: number;
   transfer: DecodedTransfer | null;
   reason: string | null;
+  entries: DecodedAuthEntry[] | null;
 }
 
 /**
@@ -405,10 +693,17 @@ function readTransaction(c: Cursor): TransactionBody {
       operationCount,
       transfer: null,
       reason: `the transaction carries ${String(operationCount)} operations, an x402 payment carries one`,
+      entries: null,
     };
   }
   const op = readOperation(c);
-  return { sourceAccount, operationCount, transfer: op.transfer, reason: op.reason };
+  return {
+    sourceAccount,
+    operationCount,
+    transfer: op.transfer,
+    reason: op.reason,
+    entries: op.entries ?? null,
+  };
 }
 
 /** Reads a `TransactionV0` body, the only difference being a bare 32-byte key. */
@@ -429,10 +724,17 @@ function readTransactionV0(c: Cursor): TransactionBody {
       operationCount,
       transfer: null,
       reason: `the transaction carries ${String(operationCount)} operations, an x402 payment carries one`,
+      entries: null,
     };
   }
   const op = readOperation(c);
-  return { sourceAccount, operationCount, transfer: op.transfer, reason: op.reason };
+  return {
+    sourceAccount,
+    operationCount,
+    transfer: op.transfer,
+    reason: op.reason,
+    entries: op.entries ?? null,
+  };
 }
 
 /** Decodes base64 to bytes. `atob` exists in every target browser and Node 18+. */
@@ -443,6 +745,56 @@ function fromBase64(value: string): Uint8Array {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+/**
+ * Applies the four-condition x402 shape rule to a decoded transaction.
+ *
+ * @param sourceAccount - The transaction's own source, `G…`.
+ * @param transfer - The SEP-41 transfer, when one was read.
+ * @param entries - The authorization entries, when they were read.
+ * @returns Whether the transaction has the x402 exact shape, and why not.
+ */
+function shapeOf(
+  sourceAccount: string,
+  transfer: DecodedTransfer | null,
+  entries: DecodedAuthEntry[] | null,
+): X402Shape {
+  if (transfer === null) {
+    return { shaped: false, reason: "there is no SEP-41 transfer to check" };
+  }
+  if (transfer.from === sourceAccount) {
+    return {
+      shaped: false,
+      reason:
+        "the payer is the transaction's own source, so it sent the transaction itself: a facilitator builds the settlement from its own account and the payer only authorizes the transfer",
+    };
+  }
+  if (entries === null || entries.length === 0) {
+    return { shaped: false, reason: "the operation carries no authorization entry" };
+  }
+  const named = entries.find((entry) => entry.credentials === "address");
+  if (named === undefined) {
+    return {
+      shaped: false,
+      reason:
+        "the authorization entry is signed by the transaction source itself, not by a named address",
+    };
+  }
+  if (!entries.some((entry) => entry.address === transfer.from)) {
+    return {
+      shaped: false,
+      reason: "no authorization entry names the transfer's sender as the address that signed",
+    };
+  }
+  const withSubs = entries.find((entry) => entry.subInvocations > 0);
+  if (withSubs !== undefined) {
+    return {
+      shaped: false,
+      reason: "the root invocation authorizes sub-invocations, which the facilitator rejects",
+    };
+  }
+  return { shaped: true, reason: null };
 }
 
 /**
@@ -472,6 +824,8 @@ export function decodeEnvelope(envelopeXdr: string): DecodedTransaction | null {
         operationCount: body.operationCount,
         transfer: body.transfer,
         notTransferReason: body.reason,
+        entries: body.entries,
+        shape: shapeOf(body.sourceAccount, body.transfer, body.entries),
       };
     }
     if (envArm === ENVELOPE_TX) {
@@ -483,6 +837,8 @@ export function decodeEnvelope(envelopeXdr: string): DecodedTransaction | null {
         operationCount: body.operationCount,
         transfer: body.transfer,
         notTransferReason: body.reason,
+        entries: body.entries,
+        shape: shapeOf(body.sourceAccount, body.transfer, body.entries),
       };
     }
     if (envArm === ENVELOPE_TX_V0) {
@@ -494,6 +850,8 @@ export function decodeEnvelope(envelopeXdr: string): DecodedTransaction | null {
         operationCount: body.operationCount,
         transfer: body.transfer,
         notTransferReason: body.reason,
+        entries: body.entries,
+        shape: shapeOf(body.sourceAccount, body.transfer, body.entries),
       };
     }
     return null;

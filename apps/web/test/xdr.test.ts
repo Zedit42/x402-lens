@@ -3,7 +3,8 @@
  *
  * The fixtures in `test/fixtures/` are Horizon's own transaction bodies, kept
  * whole except for the fields the page never reads. The decoder must find the
- * transfer in the two that are one, and must refuse the one that is not.
+ * transfer in the ones that are one, refuse the one that is not, and apply the
+ * four-condition x402 shape rule to all of them.
  */
 
 import { readFileSync } from "node:fs";
@@ -67,6 +68,64 @@ describe("decodeEnvelope", () => {
     expect(decoded).not.toBeNull();
     expect(decoded?.transfer).toBeNull();
     expect(decoded?.notTransferReason).toContain("not a contract call");
+  });
+
+  it("calls the one transaction with the x402 shape shaped", () => {
+    // e142... is the only fixture a facilitator would accept: the payer does
+    // not source the transaction, an authorization entry names the payer, and
+    // the root invocation has no sub-invocations.
+    const decoded = decodeEnvelope(envelope("tx-x402-shaped"));
+    expect(decoded?.transfer).toEqual({
+      contract: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+      from: "GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO",
+      to: "GAAXKBJDUEHU5GHMIP3XYAZZFTV7K6X3DF6AD2BHVUZPOAI5WDD5KYU5",
+      amount: "10000000",
+    });
+    expect(decoded?.shape).toEqual({ shaped: true, reason: null });
+    expect(decoded?.entries).toEqual([
+      {
+        credentials: "address",
+        address: "GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO",
+        subInvocations: 0,
+      },
+    ]);
+    // The facilitator pays; the payer only authorized the transfer.
+    expect(decoded?.sourceAccount).toBe("GBW27SEQMS7FM7TRJAOYYQGAVVJQ2SCLZSECEDMPTOEQCC4QARX26BTG");
+    expect(decoded?.feeBump).toBe(false);
+  });
+
+  it("calls a transfer whose payer sent the transaction itself not x402-shaped", () => {
+    // 8eaa...: the source is the payer and the authorization entry is
+    // `source_account`. A facilitator builds the settlement from its own
+    // account, so this never was an x402 payment, however much it looks like a
+    // transfer.
+    const decoded = decodeEnvelope(envelope("tx-transfer"));
+    expect(decoded?.shape.shaped).toBe(false);
+    expect(decoded?.shape.reason).toContain("the payer is the transaction's own source");
+    expect(decoded?.entries).toEqual([
+      { credentials: "source_account", address: null, subInvocations: 0 },
+    ]);
+  });
+
+  it("calls a fee-bump transfer whose payer is still the source not x402-shaped", () => {
+    // b186...: a sponsor paid the fee, but the inner transaction's source is
+    // still the transfer's sender and the entry still says source_account.
+    const decoded = decodeEnvelope(envelope("tx-transfer-fee-bump"));
+    expect(decoded?.feeBump).toBe(true);
+    expect(decoded?.shape.shaped).toBe(false);
+    expect(decoded?.shape.reason).toContain("the payer is the transaction's own source");
+    expect(decoded?.entries).toEqual([
+      { credentials: "source_account", address: null, subInvocations: 0 },
+    ]);
+  });
+
+  it("has no shape to speak of when there is no transfer", () => {
+    const decoded = decodeEnvelope(envelope("tx-not-x402"));
+    expect(decoded?.shape).toEqual({
+      shaped: false,
+      reason: "there is no SEP-41 transfer to check",
+    });
+    expect(decoded?.entries).toBeNull();
   });
 
   it("returns null for garbage rather than throwing", () => {
