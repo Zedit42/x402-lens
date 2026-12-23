@@ -140,3 +140,19 @@ different operation with different risks and is not what this boolean describes.
 Only `examples/pay` signs, and only on testnet, with a keypair generated in
 memory. Nothing under `packages/` or `apps/` may sign or submit, and static
 checks enforce that.
+
+That package made one real payment on testnet through the public x402.org
+facilitator:
+
+- transaction `f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7`
+  (ledger 6401382, `successful: true`) —
+  <https://stellar.expert/explorer/testnet/tx/f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7>
+- payer `GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L`, payee
+  `GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS`, 0.1000000 XLM
+- the seed was generated in memory and never written down, so the key is gone
+
+Ask any of the three tools about that hash and the answer is `outcome: "ok"`,
+`cause: null`, `retryable: false`, `facilitatorContradictedLedger: false`. It is
+also the fifth row of the public page's example list, labelled
+"ours, a real x402 payment". See "Ours, a real x402 payment" in
+[`README.md`](README.md).

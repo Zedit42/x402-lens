@@ -56,8 +56,10 @@ values are committed anywhere: `X402_LENS_NETWORK`, `X402_LENS_HORIZON_URL`,
 `X402_LENS_RPC_URL`, `X402_LENS_FACILITATOR_URL`, `X402_LENS_TIMEOUT_MS`,
 `X402_LENS_CACHE_TTL_MS`, `X402_LENS_STORE_MAX_TRACES`,
 `X402_LENS_STORE_MAX_AGE_HOURS`, `X402_LENS_EXPLORER_HOST`,
-`X402_LENS_EXPLORER_PORT`, and `X402_LENS_EXAMPLE_SEED` (read only by
-`examples/broken`, only when a scenario has to sign; scenarios 1 and 2 do not).
+`X402_LENS_EXPLORER_PORT`, `X402_FACILITATOR_URL` (read only by `examples/pay`)
+and `X402_LENS_DB` (read only by the MCP stdio entry), and
+`X402_LENS_EXAMPLE_SEED` (read only by `examples/broken`, only when a scenario
+has to sign; scenarios 1 and 2 do not).
 
 The network-capable checks are opt-in and never run in CI:
 
@@ -65,7 +67,15 @@ The network-capable checks are opt-in and never run in CI:
 X402_LENS_LIVE=1 pnpm -C packages/probes test   # the probe tests against testnet
 pnpm -C examples/broken capture                 # re-record the scenarios
 pnpm bench --live                               # timings that include testnet reads
+pnpm -C examples/pay pay                        # OUR one testnet payment (see below)
+pnpm -C demo our-payment                        # diagnose our payment, no network
 ```
+
+`examples/pay` is the only package that signs, and it signs **testnet only**:
+`Keypair.random()` in memory, friendbot, one localhost 402, the official
+`@x402/stellar` client, and the public x402.org facilitator. It has already run
+once; running it again makes a new payment, which is why nothing in the demo or
+the tests calls it.
 
 ## Who it is for
 
@@ -102,6 +112,43 @@ What is **arranged** (constructed here, not observed) is marked everywhere it
 appears: the facilitator reply in the ledger case, the `no-payment-response`
 scenario, and nothing else.
 
+## Ours, a real x402 payment
+
+One transaction in this repository is ours, and it is the only one:
+
+| what | value | on stellar.expert |
+| --- | --- | --- |
+| transaction | `f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7` (testnet, ledger 6401382, `successful: true`) | <https://stellar.expert/explorer/testnet/tx/f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7> |
+| payer | `GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L` | <https://stellar.expert/explorer/testnet/account/GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L> |
+| payee | `GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS` | <https://stellar.expert/explorer/testnet/account/GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS> |
+| asset | XLM, the native contract `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | — |
+| amount | `1000000` stroops = **0.1000000 XLM** | — |
+| fee | paid by a sponsor: the settlement is a fee-bump transaction whose source is the facilitator's account, not the payer's | — |
+
+We created this one ourselves: `examples/pay` generates a throwaway key with
+`Keypair.random()` **in memory**, funds it through friendbot, serves one
+resource on `127.0.0.1` that answers `402`, signs the payment payload with the
+official `@x402/stellar` client, and lets the public x402.org Stellar testnet
+facilitator verify and settle. The seed is never written, printed, logged or
+committed; only the two public keys and the hash appear anywhere. It is the
+contrast with everything else in this repository, where the transactions are
+strangers' and the facilitator replies are arranged.
+
+This is the payment the public page calls **"Looks like an x402 exact payment"**
+with all four conditions holding, and it is the fifth row of the page's example
+list, labelled *"ours, a real x402 payment"*. The same hash asked of the local
+explorer and of the MCP tool gives the same verdict (`outcome: "ok"`,
+`retryable: false`, `facilitatorContradictedLedger: false`). The transaction
+record the page reads is `apps/web/test/fixtures/tx-ours.json`, saved once from
+Horizon and never regenerated: the payment is not re-run to refresh it.
+
+What was **observed** for this payment: the facilitator's `/verify` returned
+`isValid: true`, `/settle` returned `success: true` with this hash, and Horizon
+answers `successful: true` for it. What was **not** kept: the resource server's
+`PAYMENT-RESPONSE` header beyond its `success` field. So the receipt shown beside
+this transaction in a diagnosis is the ledger's own resolution, not a stored
+header — the arranged header belongs to the `e142…` example and to nothing else.
+
 ## Layout
 
 ```
@@ -116,6 +163,10 @@ packages/ui/       shared render primitives: escaping, stroop formatting, the
 apps/web/          the public, static web explorer. No backend, no dependencies
                    to install: a hash in, the ledger's answer out.
 docs/SDK_NOTES.md  what the SDK actually does, with source quotes
+examples/pay/      the one package that signs: our own testnet payment. Not
+                   imported by packages/ or apps/ (isolation test).
+AGENTS.md          the MCP config, the three tools' inputs and outputs, and how
+                   to read retryable
 ```
 
 ### The MCP tools
@@ -378,19 +429,21 @@ is not a statement about any payment, and a timeout or a 5xx says
 
 **The page is tested in a real browser.** `pnpm -C apps/web test:e2e` serves
 `dist/` on loopback, answers every Horizon request from the recorded fixtures, and
-drives Chromium through the four examples, the arranged ledger case, a receipt
+drives Chromium through the five examples, the arranged ledger case, a receipt
 pasted through the form, the seed refusal (asserting the seed is not echoed back)
-and a phone-width viewport. Seven screenshots are written to `demo/out/e2e/`
+and a phone-width viewport. Nine screenshots are written to `demo/out/e2e/`
 (gitignored). This is what proves
 the shipped document loads its bundle under the CSP it ships with: a blocked
 script would leave `#app` empty and fail the first assertion.
 
-**The examples** are four real testnet transactions, each labelled with what it
+**The examples** are five real testnet transactions, each labelled with what it
 is: `7eb6ac0c…` is a contract call to `trade` (not an x402 payment);
 `e1428dc4…` has the x402 exact shape and carries the badge "x402 shape";
 `8eaa21fb…` and `b186cacc…` (the second with a fee bump) are SEP-41 transfers
 whose payer sent the transaction itself, and carry the badge "transfer, not
-x402-shaped". Matching the shape confirms nothing about whether an x402 payment
+x402-shaped"; and `f50379e3…` is **ours** — the one real x402 payment this project
+made on testnet, badge "ours, a real x402 payment" (see "Ours, a real x402
+payment" above). Matching the shape confirms nothing about whether an x402 payment
 was made. The ledger case's header is **arranged** — constructed for the demo,
 and no facilitator is known to have reported a failure for this transaction —
 and the word appears only for the example, never for a value a user pastes. When
@@ -604,6 +657,31 @@ tool description, the README and the spec notes.
     names the hash the receipt carried (shortened, escaped). `?example=header`
     is honoured only at `e1428dc4…`; on any other hash the parameter is ignored
     and no receipt section is drawn at all. `SDK_NOTES` §34.
+
+27. **The MCP server has a stdio entry point and one store variable.** §11
+    assumes a configured MCP client; `packages/mcp/src/stdio.ts` is the transport
+    (`pnpm -C packages/mcp serve`), and `X402_LENS_DB` names the SQLite file it
+    files attempts in. Without it the store is in-memory and `x402_trace` sees
+    only the current process. Nothing but protocol messages goes to stdout.
+    `SDK_NOTES` §35.
+
+28. **`examples/pay` is a package, and it is the only code here that signs.**
+    §3 forbids signing in the lens; the one payment this repository makes is a
+    separate workspace package that is not imported by `packages/` or `apps/`,
+    asserted by `examples/pay/test/isolation.test.ts`, which reads the
+    `package.json` and sources of core, mcp, web and explorer and fails if any of
+    them names `examples/pay` or reaches a signing call. The key is
+    `Keypair.random()` in memory, the network gate refuses any passphrase that is
+    not testnet's before a transaction is built, and only the public keys and the
+    hash are printed. `SDK_NOTES` §35.
+
+29. **The public page's fifth example is our own payment, and it is named as
+    ours.** A label that reads like a fact about a stranger's payment must not be
+    printed about our own, so the row carries the badge "ours, a real x402
+    payment" and the sentence under the list says which row that is. It is the one
+    example where the four-condition shape rule and a real x402 payment agree.
+    `SDK_NOTES` §35.
+
 ## Measured numbers
 
 Every number below was measured on the machine and runtime named here, with
@@ -678,7 +756,7 @@ source:
   unchanged lockfile. `vercel whoami` finds no credentials here and
   `VERCEL_TOKEN` is unset, so nothing in this repository can deploy or roll back
   on its own — that is a person pressing a button. The live page was driven once
-  with Playwright after the deploy (all four examples, the unknown-hash page, the
+  with Playwright after the deploy (all examples, the unknown-hash page, the
   arranged-header banner and a phone-width viewport), and its `last-modified`
   header was checked to be later than the push.
 - **The public page cannot see most of the pipeline.** Of the six stages only
@@ -733,6 +811,22 @@ source:
   payment it is is not known. Only `missing-trustline` and `insufficient-balance`
   are real testnet captures of a client failure (ledger 6371468), and they need
   no seed — the client throws before signing.
+- **The OpenZeppelin testnet facilitator returns 401 without an API key**, so
+  `examples/pay` settles through the public **x402.org** Stellar testnet
+  facilitator (`POST https://channels.openzeppelin.com/x402/testnet/supported`
+  answered, verbatim, `{"success":false,"code":401,"error":"Unauthorized"}` —
+  no credential is stored here). The endpoint is read from `X402_FACILITATOR_URL`
+  so an operator can point `examples/pay` at OpenZeppelin once they have a key.
+  x402.org's `/supported` lists `scheme: "exact"` on `stellar:testnet` with
+  `areFeesSponsored: true`, which is what made the settlement possible without a
+  sponsored account. The payment is real either way: it is a testnet transaction
+  the ledger recorded.
+- **The one payment we made is a testnet payment with a throwaway key.** The
+  payer `GBG37BBW…` was generated in memory, funded by friendbot and abandoned;
+  its seed was never written down, so nobody can spend from it again. Nothing
+  about that payment is reusable, and it proves the flow, not that a payer with
+  real funds would be treated the same way. `example=header` and the arranged
+  receipt still belong to `e142…`, not to our own transaction.
 - **One branch of the ledger read is untested against the network.**
   `readTransaction` returns `outcome: "unknown"` for a status it does not
   recognise; that path is covered by a mock and has never been seen live.

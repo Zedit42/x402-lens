@@ -1122,3 +1122,70 @@ diagnosis needs a transfer the page could read", which is wrong for a transfer
 the page read perfectly well and refused on its shape; a transaction with no
 transfer keeps that sentence, a transfer that fails the shape rule reads "No
 pipeline is shown: this transfer is not x402-shaped."
+
+## 35. One real payment, made by a package nothing else may import
+
+Everything else in this repository diagnoses payments made by strangers. One
+transaction was made by us, so that the read-only path could be shown against a
+payment whose whole story is known:
+
+- transaction `f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7`,
+  testnet, ledger **6401382**, `successful: true`
+- payer `GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L`, payee
+  `GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS`,
+  1000000 stroops of the native asset (XLM SAC
+  `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC`)
+- envelope: **fee bump**. `source_account` and `fee_account` are the
+  facilitator's (a sponsor), the inner transaction's source is that same
+  facilitator account, and the transfer's `from` is the payer — which is exactly
+  the four-condition shape rule `§31` describes: `from ≠ source`, an
+  authorization entry with `address` credentials naming the payer, and no
+  sub-invocations. `decodeEnvelope` on the saved record returns
+  `shape: { shaped: true, reason: null }`.
+
+**The flow, and where each step is allowed to live.** `examples/pay` is a
+separate workspace package. It is not a dependency of `packages/` or `apps/`,
+and `examples/pay/test/isolation.test.ts` reads the `package.json` and the
+sources of core, mcp, web and explorer and fails if any of them names
+`examples/pay` or contains a signing call (`sign`, `signAuthEntry`,
+`Keypair.fromSecret`, `submitTransaction`, `simulateTransaction`). Both the
+ESLint configuration and that test enforce the same boundary from two sides.
+
+Inside the package: the network gate (`src/guard.ts`) refuses any CAIP-2 id that
+is not `stellar:testnet` and any passphrase that is not `Networks.TESTNET`,
+**before** a keypair or a transaction exists. `Keypair.random()` runs in memory;
+friendbot funds it; a loopback resource server answers 402 with an
+`exact`/`stellar:testnet` accepts entry; `@x402/stellar`'s own client
+(`ExactStellarScheme` + `x402Client` + `x402HTTPClient`) builds the transfer and
+signs the authorization entry; the resource server forwards the signed payload to
+the facilitator's `/verify` and `/settle` and echoes `PAYMENT-RESPONSE`. Nothing
+was hand-rolled: the transaction is the official client's, which is what makes it
+a payment rather than a shaped transaction.
+
+**Which facilitator, and why not the one configured for the lens.** The
+OpenZeppelin testnet endpoint the rest of the repository points at answers 401
+without an API key: `POST https://channels.openzeppelin.com/x402/testnet/supported`
+returned, verbatim, `{"success":false,"code":401,"error":"Unauthorized"}` (the
+same body from `/verify`). No credential is stored in this repository. The public
+**x402.org** facilitator advertises `{"x402Version":2,"scheme":"exact","network":"stellar:testnet","extra":{"areFeesSponsored":true}}`
+on `GET /supported`, needs no key, and settled this payment.
+`X402_FACILITATOR_URL` overrides the endpoint so an operator with key can point
+the package at OpenZeppelin later.
+
+**What is kept, and what is not.** The seed is never written, printed, logged or
+committed: `src/pay.ts` prints the public keys, the hash, the receipt's `success`
+field and Horizon's `successful`/`ledger`. The `PAYMENT-RESPONSE` header beyond
+its `success` field was not stored, so the diagnosis shown for this transaction
+rests on the ledger's own resolution (`resolvedBy: "ledger"`,
+`ledgerOutcome: "success"`). The web example reads
+`apps/web/test/fixtures/tx-ours.json`, saved once from Horizon; the payment is
+never re-run to refresh it.
+
+**The page's fifth example.** `apps/web/src/examples.ts` carries it as
+`OUR_PAYMENT_HASH` with the badge "ours, a real x402 payment", and the landing
+page's sentence under the list says which row is ours, because the other four
+rows are other people's transactions. It is the only example where the
+four-condition shape verdict and an actual x402 payment agree. The MCP server's
+stdio transport (`packages/mcp/src/stdio.ts`, `pnpm -C packages/mcp serve`, store
+selected by `X402_LENS_DB`) is what `AGENTS.md`'s config block points at, and it
+is how an agent asks about the same hash off-line.
