@@ -78,7 +78,11 @@ function field(data: FormData, name: string): string {
 }
 
 /** Runs one transaction page and draws the result. */
-async function showTransaction(hash: string, header: string): Promise<void> {
+async function showTransaction(
+  hash: string,
+  header: string,
+  headerArranged = false,
+): Promise<void> {
   const classified = classifyHashInput(hash);
   if (classified.kind !== "hash") {
     draw(renderBadInput(classified));
@@ -87,6 +91,7 @@ async function showTransaction(hash: string, header: string): Promise<void> {
   const view = await evaluate({
     hash: classified.hash,
     header,
+    headerArranged,
     fetchImpl: (url, init) => globalThis.fetch(url, init),
   });
   draw(renderView(view));
@@ -120,7 +125,11 @@ async function main(): Promise<void> {
     showHome();
     return;
   }
-  await showTransaction(current.hash, current.exampleHeader ? ARRANGED_HEADER_LINE : "");
+  await showTransaction(
+    current.hash,
+    current.exampleHeader ? ARRANGED_HEADER_LINE : "",
+    current.exampleHeader,
+  );
 }
 
 void main();

@@ -330,3 +330,111 @@ describe("the amounts and the refusals", () => {
     expect(html).toContain("no request was made");
   });
 });
+
+describe("the example receipt says it is an example", () => {
+  it("answers ?example=header with a strip above the banner and an arranged receipt heading", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: ARRANGED_HEADER_LINE,
+      headerArranged: true,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain(
+      "Example: the facilitator reply below is arranged. The ledger record is real.",
+    );
+    expect(html).toContain("<h2>Example receipt (arranged)</h2>");
+    expect(html).not.toContain("<h2>Receipt you supplied</h2>");
+    // The strip sits above the banner, so the warning is read as an example.
+    expect(html.indexOf("is arranged")).toBeLessThan(html.indexOf("This payment settled"));
+    // The banner refers to the receipt rather than asserting what a facilitator did.
+    expect(html).toContain("The receipt says the facilitator reported a failure");
+  });
+
+  it("never says arranged for the same receipt supplied through the form", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: ARRANGED_HEADER_LINE,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).not.toContain("arranged");
+    expect(html).toContain("<h2>Receipt you supplied</h2>");
+    expect(html).toContain("This payment settled. Do not retry.");
+  });
+});
+
+describe("a known native asset is named, an unknown one is not", () => {
+  it("names the native XLM contract and keeps the stroop integer", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("XLM (native)");
+    expect(html).toContain("1.0000000 XLM");
+    expect(html).toContain("(10000000 stroops)");
+    expect(html).not.toContain("USDC");
+  });
+
+  it("leaves an unknown contract without a ticker", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    // Swap in a contract id no asset list this page carries knows about.
+    const other = structuredClone(view.transaction);
+    if (other.transfer === null) {
+      throw new Error("the fixture is expected to carry a transfer");
+    }
+    other.transfer.contract = "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD2KM";
+    const html = renderTransaction(other);
+    expect(html).not.toContain("XLM (native)");
+    expect(html).not.toContain("1.0000000 XLM");
+    expect(html).toContain("1.0000000");
+    expect(html).toContain("(10000000 stroops)");
+  });
+
+  it("keeps the transfer table's label column short and puts the explanation under the value", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
+    expect(view.kind === "tx").toBe(true);
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("<dt>tx source</dt>");
+    expect(html).not.toContain("transaction source (the facilitator");
+    expect(html).toContain(
+      "the account that sent the transaction; on an x402 settlement that is the facilitator" +
+        String.fromCharCode(39) +
+        "s, not the payer" +
+        String.fromCharCode(39) +
+        "s",
+    );
+  });
+});

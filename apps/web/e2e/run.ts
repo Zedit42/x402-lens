@@ -141,13 +141,54 @@ await expectText(page, "Looks like an x402 exact payment");
 await expectText(page, "All four conditions hold");
 await expectText(page, "does not confirm an x402 payment was made");
 await expectText(page, "not observable from the ledger");
+// The page names a native asset and keeps the stroop integer beside it.
+await expectText(page, "XLM (native)");
+await expectText(page, "1.0000000 XLM");
+
+// A receipt pasted through the form is never called arranged: the page cannot
+// know where a pasted value came from, so it does not guess.
+const pastedReceipt = Buffer.from(
+  JSON.stringify({
+    success: false,
+    transaction: EXAMPLES.shaped,
+    network: "stellar:testnet",
+    errorReason: "settle_exact_stellar_transaction_failed",
+  }),
+  "utf8",
+).toString("base64");
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.fill("#hash", EXAMPLES.shaped);
+await page.fill("#header", `PAYMENT-RESPONSE: ${pastedReceipt}`);
+await page.click("button.go");
+await expectText(page, "This payment settled. Do not retry.");
+await expectText(page, "Receipt you supplied");
+if ((await page.innerText("body")).includes("arranged")) {
+  fail("a header pasted into the form was labelled arranged");
+}
+
+// Back to the plain shaped page for the desktop screenshot.
+await page.goto(`${BASE}/tx/${EXAMPLES.shaped}`, { waitUntil: "load" });
+await expectText(page, "Looks like an x402 exact payment");
 await page.screenshot({ path: join(SHOTS, "desktop-shaped.png"), fullPage: true });
 
 // 4. The ledger case: the arranged receipt against the x402-shaped transaction.
 await page.goto(`${BASE}/tx/${EXAMPLES.shaped}?example=header`, { waitUntil: "load" });
 await expectText(page, "This payment settled. Do not retry.");
-await expectText(page, "Receipt you supplied");
+// The example receipt is labelled as an example, in the strip above the banner
+// and in the receipt's own heading.
+await expectText(
+  page,
+  "Example: the facilitator reply below is arranged. The ledger record is real.",
+);
+await expectText(page, "Example receipt (arranged)");
+if (!(await page.content()).includes("arranged")) {
+  fail("the example receipt is not labelled arranged");
+}
 await expectText(page, "settle_exact_stellar_transaction_failed");
+// The native asset is named, and the amount keeps its stroop integer.
+await expectText(page, "XLM (native)");
+await expectText(page, "1.0000000 XLM");
+await expectText(page, "(10000000 stroops)");
 await page.screenshot({ path: join(SHOTS, "desktop-settled-banner.png"), fullPage: true });
 
 // 5. A SEP-41 transfer whose payer sent the transaction itself is not
@@ -217,6 +258,11 @@ await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${BASE}/tx/${EXAMPLES.shaped}?example=header`, { waitUntil: "load" });
 await expectText(page, "This payment settled. Do not retry.");
 await page.screenshot({ path: join(SHOTS, "mobile-settled-banner.png"), fullPage: true });
+// The transfer table at a phone width: the label column stays short and the
+// explanation sits under its value.
+await page.goto(`${BASE}/tx/${EXAMPLES.shaped}`, { waitUntil: "load" });
+await expectText(page, "XLM (native)");
+await page.screenshot({ path: join(SHOTS, "mobile-shaped.png"), fullPage: true });
 
 if (consoleErrors.length > 0) {
   fail(`page errors: ${consoleErrors.join(" | ")}`);
@@ -225,7 +271,7 @@ if (consoleErrors.length > 0) {
 await browser.close();
 server.close();
 process.stdout.write(
-  `e2e ok: 8 checks, screenshots in demo/out/e2e/\n` +
+  `e2e ok: 10 checks, screenshots in demo/out/e2e/\n` +
     "  desktop-home.png desktop-not-x402.png desktop-shaped.png desktop-settled-banner.png\n" +
-    "  desktop-not-shaped.png mobile-settled-banner.png\n",
+    "  desktop-not-shaped.png mobile-settled-banner.png mobile-shaped.png\n",
 );

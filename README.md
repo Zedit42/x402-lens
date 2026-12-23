@@ -308,9 +308,10 @@ is not a statement about any payment, and a timeout or a 5xx says
 
 **The page is tested in a real browser.** `pnpm -C apps/web test:e2e` serves
 `dist/` on loopback, answers every Horizon request from the recorded fixtures, and
-drives Chromium through the three examples, the arranged-ledger-case banner, the
-seed refusal (asserting the seed is not echoed back) and a phone-width viewport.
-Five screenshots are written to `demo/out/e2e/` (gitignored). This is what proves
+drives Chromium through the four examples, the arranged ledger case, a receipt
+pasted through the form, the seed refusal (asserting the seed is not echoed back)
+and a phone-width viewport. Seven screenshots are written to `demo/out/e2e/`
+(gitignored). This is what proves
 the shipped document loads its bundle under the CSP it ships with: a blocked
 script would leave `#app` empty and fail the first assertion.
 
@@ -322,8 +323,18 @@ whose payer sent the transaction itself, and carry the badge "transfer, not
 x402-shaped". Matching the shape confirms nothing about whether an x402 payment
 was made. The ledger case's header is **arranged** — constructed for the demo,
 and no facilitator is known to have reported a failure for this transaction —
-and the word appears only on that example's button, never on a value a user
-pastes.
+and the word appears only for the example, never for a value a user pastes. When
+`?example=header` is opened the page says so twice: a strip above the banner
+reads "Example: the facilitator reply below is arranged. The ledger record is
+real.", the banner itself says "The receipt says the facilitator reported a
+failure …", and the receipt heading reads "Example receipt (arranged)". A
+receipt typed into the form is headed "Receipt you supplied" and the page does
+not use the word arranged at all — the same receipt, the same banner, no
+provenance claim.
+
+The page names the two native asset contract ids it knows (`SDK_NOTES` §33), so a
+transfer of the native asset reads "XLM (native)" and "1.0000000 XLM (10000000
+stroops)". Any other contract keeps its id and is given no unit.
 
 ## Where we differ from the spec
 
@@ -493,6 +504,17 @@ tool description, the README and the spec notes.
     network; `e1428dc4…` is the one positive example, and `8eaa21fb…` and
     `b186cacc…` are now negative examples. `SDK_NOTES` §31.
 
+
+25. **The page names the two native asset contracts, and labels its example
+    receipt as an example.** A SEP-41 transfer names its asset by contract id,
+    so the two native ids are constants in `apps/web/src/assets.ts` (checked
+    against `Asset.native().contractId()` offline in a probes test) and a
+    transfer of one reads "XLM (native)" with the amount as "1.0000000 XLM
+    (10000000 stroops)"; an unknown contract gets no ticker. The constructed
+    receipt is labelled where the reader looks first — a strip above the banner,
+    "The receipt says …" in the banner itself and an "Example receipt
+    (arranged)" heading — driven by `?example=header` alone, so a receipt typed
+    into the form is never called arranged. `SDK_NOTES` §32, §33.
 ## Measured numbers
 
 Every number below was measured on the machine and runtime named here, with
@@ -574,6 +596,10 @@ source:
   ledger" rather than filled in. An x402 verdict is also out of reach without a
   receipt: the four-condition shape rule is all the page can read, and it says so
   — a transaction that meets it is "x402 shape", not a confirmed payment.
+- **Only the two native asset contracts are named.** A transfer of anything
+  else is shown with its contract id and no ticker, because guessing one would
+  be a claim about an asset the page has never seen. There is no asset list,
+  no issuer lookup and no trustline data on the page.
 - **The page does not look for sibling transactions.** Two payments with the same
   payer, payee and amount are not searched for or compared on Horizon; the page
   reads the one hash it is given and says nothing about any other.

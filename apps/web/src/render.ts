@@ -33,6 +33,7 @@ import {
 } from "@x402-lens/ui";
 
 import type { TransactionView, View } from "./evaluate.js";
+import { knownAsset } from "./assets.js";
 import { EXAMPLES } from "./examples.js";
 import { SEED_REFUSAL, SIGNED_PAYLOAD_REFUSAL, type HashInput } from "./input.js";
 
@@ -62,6 +63,10 @@ const WEB_STYLES = `
   padding: 16px 20px; margin: 16px 0; border-radius: 8px; font-size: 20px; font-weight: 700; }
 .warn-big span { display: block; font-size: 13px; font-weight: 400; color: #d0b877; margin-top: 6px; }
 .bad { border-left: 3px solid #8b2c30; background: #2d1417; padding: 8px 12px; margin: 12px 0; }
+.example-strip { border: 1px solid #1f6feb; background: #0d1b2d; color: #79c0ff; padding: 10px 14px;
+  margin: 16px 0 8px; border-radius: 6px; font-size: 14px; }
+.kv dd .note { display: block; margin: 2px 0 0; }
+.hero a, .hero code { overflow-wrap: anywhere; }
 .addr { font-family: inherit; overflow-wrap: anywhere; }
 .copy { background: #161b22; color: #8b949e; border: 1px solid #30363d; border-radius: 4px;
   font: inherit; font-size: 11px; padding: 1px 6px; cursor: pointer; }
@@ -245,11 +250,32 @@ ${escapeHtml(reason)}. This says nothing about whether the payment happened.</di
 </div>`;
 }
 
-/** The big banner: the payment settled while the facilitator said it failed. */
+/**
+ * The strip that says the receipt below was constructed, not observed.
+ *
+ * It is shown only when the header came from the example button
+ * (`?example=header`), never for a value the user pasted — the page has no way
+ * to know where a pasted value came from, and calling it arranged would be a
+ * guess. The ledger half of the example is real; the strip says so, because
+ * the banner underneath is a statement about a receipt.
+ */
+function arrangedStrip(): string {
+  return `<div class="example-strip">Example: the facilitator reply below is arranged. The ledger record is real.</div>`;
+}
+
+/**
+ * The big banner: the payment settled while a receipt said the facilitator
+ * reported a failure.
+ *
+ * The wording is about the receipt, not about the world: with `?example=header`
+ * the receipt is one this repository constructed, and the sentence below says
+ * "The receipt says ..." so that the strip above it and the banner agree.
+ */
 function settledBanner(): string {
   return `<div class="warn-big">This payment settled. Do not retry.
-<span>The facilitator reported a failure for this transaction and the ledger recorded it as
-successful. A second payment would sit next to one that has already moved money.</span></div>`;
+<span>The receipt says the facilitator reported a failure for this transaction and the ledger
+recorded it as successful. A second payment would sit next to one that has already moved
+money.</span></div>`;
 }
 
 /** The receipt block, shown whenever the user pasted a header value. */
@@ -259,7 +285,7 @@ function headerBlock(view: TransactionView): string {
 with. Paste a PAYMENT-RESPONSE value to see the comparison.</p>`;
   }
   const h = view.header;
-  return `<h2>Receipt you supplied</h2>
+  return `<h2>${view.headerArranged ? "Example receipt (arranged)" : "Receipt you supplied"}</h2>
 <dl class="kv">
 ${kv("header", h.name ?? "(name not given)")}
 ${kv("present", String(h.present))}
@@ -290,6 +316,9 @@ export function renderTransaction(view: TransactionView): string {
 
   parts.push(`<div class="hero">`);
   if (view.contradiction === "facilitator_failed_ledger_success") {
+    if (view.headerArranged) {
+      parts.push(arrangedStrip());
+    }
     parts.push(settledBanner());
   }
 
@@ -344,14 +373,27 @@ ${kv("envelope", view.feeBump ? "fee bump (the fee was paid by a sponsor)" : "pl
 
   if (view.transfer !== null) {
     const t = view.transfer;
+    // A contract this page can name is named; an unknown one keeps its contract
+    // id and gets no unit, because a ticker would be a claim about an asset the
+    // page has never seen.
+    const asset = knownAsset(t.contract);
+    const assetRow =
+      asset === null
+        ? addressLink(t.contract, base)
+        : `${escapeHtml(asset.label)} · ${addressLink(t.contract, base)}`;
+    const amountRow =
+      asset === null
+        ? `${escapeHtml(formatStroops(t.amount))} <span class="note">(${escapeHtml(t.amount)} stroops)</span>`
+        : `${escapeHtml(formatStroops(t.amount))} ${escapeHtml(asset.code)} <span class="note">(${escapeHtml(t.amount)} stroops)</span>`;
     parts.push(`<h2>The transfer</h2>
 <dl class="kv">
-<dt>asset contract</dt><dd>${addressLink(t.contract, base)}</dd>
+<dt>asset</dt><dd>${assetRow}</dd>
 <dt>from</dt><dd>${addressLink(t.from, base)}</dd>
 <dt>to</dt><dd>${addressLink(t.to, base)}</dd>
-<dt>amount</dt><dd>${escapeHtml(formatStroops(t.amount))} <span class="note">(${escapeHtml(t.amount)} stroops)</span></dd>
+<dt>amount</dt><dd>${amountRow}</dd>
 <dt>fee source</dt><dd>${addressLink(view.feeAccount, base)}</dd>
-<dt>transaction source (the facilitator's account, on a settlement)</dt><dd>${addressLink(view.sourceAccount, base)}</dd>
+<dt>tx source</dt><dd>${addressLink(view.sourceAccount, base)}
+<span class="note">the account that sent the transaction; on an x402 settlement that is the facilitator's, not the payer's</span></dd>
 </dl>`);
   } else {
     parts.push(`<h2>Accounts</h2>

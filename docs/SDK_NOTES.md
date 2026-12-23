@@ -1037,3 +1037,55 @@ Horizon, and who made it is not known here.
 the same payer, payee and amount, and claims nothing about a second payment.
 That would need a wider Horizon query than one hash and would be a guess dressed
 as evidence. `SDK_NOTES` §25's `traceCorrelation: "parameters"` limit is unchanged.
+
+## 32. The arranged receipt is labelled on the page, and only for the example
+
+`?example=header` loads the constructed receipt, so the page has to say so where
+the reader looks first. Three changes, and one deliberate abstention:
+
+- a strip above the banner: "Example: the facilitator reply below is arranged.
+  The ledger record is real." — the ledger half of the case is a real testnet
+  settlement, and the receipt half is not;
+- the banner now reads "The receipt says the facilitator reported a failure for
+  this transaction and the ledger recorded it as successful", a sentence about
+  the receipt rather than about the world;
+- the receipt heading is "Example receipt (arranged)" instead of "Receipt you
+  supplied".
+
+The flag behind those three is `evaluate()`'s `headerArranged`, set only from
+the route's `example=header` parameter and never inferred from the header's
+content. A value a user pastes into the form may be the same base64 string, and
+the page still says "Receipt you supplied" and uses the word arranged nowhere:
+the page cannot know where a pasted value came from, and calling it arranged
+would be a guess in the other direction. The e2e run asserts both halves — the
+example route shows "arranged", a receipt typed into the form does not.
+
+The strip used a class named `.arranged`, which collided with the word in the
+inline stylesheet and made a `page.content()` check pass for the wrong reason.
+The class is now `.example-strip`; the e2e test reads `innerText` rather than the
+raw HTML, since a stylesheet is exactly the kind of text it does not want to
+match.
+
+## 33. The page names the native asset by its contract id, from memory
+
+`Asset.native().contractId(Networks.TESTNET)` is
+`CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` and the public network's
+is `CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA`. Both are protocol
+constants, so `apps/web/src/assets.ts` carries them and the page labels a
+transfer of either as "XLM (native)" with the amount as "1.0000000 XLM (10000000
+stroops)". No network call is made to learn a ticker, and nothing else is
+recognised: an unknown contract keeps its contract id and gets no unit, because
+a guessed ticker would be a false claim about someone's asset.
+
+The two constants are checked against the SDK offline, in
+`packages/probes/test/native-asset.test.ts` — the only place in this repository
+that calls `contractId` — so a protocol change or a typo in a 56-character id
+fails a test rather than mislabelling a payment.
+
+The transfer table's last row was also shortened: the label is "tx source" and
+the sentence about what that account is on a settlement ("the account that sent
+the transaction; on an x402 settlement that is the facilitator's, not the
+payer's") sits under the value instead of in the grid's label column, where a
+long label pushed the value column out of line and made the phone-width page
+overflow horizontally. Measured at 390×844: the document's `scrollWidth` is now
+equal to its `clientWidth`.

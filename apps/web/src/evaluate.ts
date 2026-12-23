@@ -70,6 +70,14 @@ export interface TransactionView {
   /** The four-condition x402 shape verdict over the transfer and its entries. */
   shape: X402Shape;
   header: HeaderView | null;
+  /**
+   * Whether the header came from the example button rather than a paste.
+   *
+   * True only for `?example=header`, where the receipt is one this repository
+   * constructed. The page says "arranged" for that case and for nothing else: a
+   * pasted value carries no provenance, and the page does not guess at one.
+   */
+  headerArranged: boolean;
   diagnosis: Diagnosis | null;
   /** Set when the receipt and the ledger disagree, in either direction. */
   contradiction: "facilitator_failed_ledger_success" | "facilitator_success_ledger_failed" | null;
@@ -199,6 +207,8 @@ export interface EvaluateInput {
   hash: string;
   /** The raw header box, empty when the user left it alone. */
   header: string;
+  /** True when the header is the constructed example, not a user's paste. */
+  headerArranged?: boolean;
   /** `fetch`, injected so tests can answer it. */
   fetchImpl: FetchLike;
 }
@@ -259,6 +269,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
         notTransferReason: "the transaction envelope could not be read",
         shape: { shaped: false, reason: "the envelope could not be read" },
         header,
+        headerArranged: header !== null && input.headerArranged === true,
         diagnosis: null,
         contradiction: null,
       },
@@ -296,6 +307,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
       notTransferReason: decoded.notTransferReason,
       shape: decoded.shape,
       header,
+      headerArranged: header !== null && input.headerArranged === true,
       diagnosis,
       contradiction:
         diagnosis === null ? null : contradictionOf(diagnosis, header, record.successful),
