@@ -2,6 +2,11 @@
  * The whole page pipeline against the recorded fixtures: lookup, decode,
  * diagnosis. No network: `fetch` is a mock that dispatches on the URL and throws
  * on anything unexpected, and counts its calls.
+ *
+ * The shape rule is the point of most of these tests. Only `e142…` has the x402
+ * exact shape; the two plain SEP-41 transfers are negative examples, and a page
+ * that diagnosed them would be telling a facilitator-shaped story about a
+ * transaction the payer sent itself.
  */
 
 import { readFileSync } from "node:fs";
@@ -12,7 +17,7 @@ import { crc16xmodem } from "@x402-lens/core";
 import { describe, expect, it } from "vitest";
 
 import { evaluate } from "../src/evaluate.js";
-import { ARRANGED_HEADER_LINE } from "../src/examples.js";
+import { ARRANGED_HEADER_LINE, X402_SHAPED_HASH } from "../src/examples.js";
 import { jsonResponse, mockFetch } from "./helpers/mock-fetch.js";
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
@@ -25,6 +30,7 @@ function fixture(name: string): Record<string, unknown> {
   >;
 }
 
+const SHAPED = X402_SHAPED_HASH;
 const TRANSFER = "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c";
 const FEE_BUMP = "b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef";
 const NOT_X402 = "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d";
@@ -59,11 +65,11 @@ function seed(byte: number): string {
 }
 
 describe("evaluate", () => {
-  it("reads a successful SEP-41 transfer and diagnoses it ok, with null cause", async () => {
+  it("reads the x402-shaped transfer and diagnoses it ok, with null cause", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
-    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
@@ -71,7 +77,12 @@ describe("evaluate", () => {
     const tx = view.transaction;
     expect(tx.network).toBe("testnet");
     expect(tx.successful).toBe(true);
-    expect(tx.transfer?.amount).toBe("5000000");
+    expect(tx.transfer?.amount).toBe("10000000");
+    expect(tx.transfer?.contract).toBe("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
+    expect(tx.shape).toEqual({ shaped: true, reason: null });
+    // The payer authorized the transfer; the payer did not send the transaction.
+    expect(tx.sourceAccount).toBe("GBW27SEQMS7FM7TRJAOYYQGAVVJQ2SCLZSECEDMPTOEQCC4QARX26BTG");
+    expect(tx.transfer?.from).toBe("GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO");
     expect(tx.diagnosis?.outcome).toBe("ok");
     expect(tx.diagnosis?.cause).toBeNull();
     expect(tx.diagnosis?.retryable).toBe(false);
@@ -83,10 +94,10 @@ describe("evaluate", () => {
 
   it("flags the ledger case: the facilitator said failed, the ledger says SUCCESS", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
     const view = await evaluate({
-      hash: NOT_X402,
+      hash: SHAPED,
       header: ARRANGED_HEADER_LINE,
       fetchImpl: mock.fetch,
     });
@@ -95,53 +106,65 @@ describe("evaluate", () => {
       return;
     }
     const tx = view.transaction;
-    // The card is a contract call, so no diagnosis; but the header is read.
     expect(tx.header?.present).toBe(true);
     expect(tx.header?.success).toBe(false);
     expect(tx.header?.errorReason).toBe("settle_exact_stellar_transaction_failed");
-    expect(tx.diagnosis).toBeNull();
+    // The verdict comes from core's facilitatorContradictedLedger, not a rule here.
+    expect(tx.diagnosis?.evidence.facilitatorContradictedLedger).toBe(true);
+    expect(tx.contradiction).toBe("facilitator_failed_ledger_success");
+    expect(tx.diagnosis?.outcome).toBe("ok");
+    expect(tx.diagnosis?.cause).toBeNull();
   });
 
-  it("shows the contradiction banner for a transfer whose receipt says failed", async () => {
-    // The same arranged receipt against a transfer: the ledger settled it and
-    // the receipt reports failure, which is exactly the case core's
-    // facilitatorContradictedLedger records.
+  it("calls a SEP-41 transfer whose payer sent the transaction not x402-shaped", async () => {
+    // 8eaa...: source is the payer, entry is source_account. The page shows the
+    // facts and a refusal of the shape, and no diagnosis.
     const mock = mockFetch((url) =>
       url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
     );
-    const receipt = Buffer.from(
-      JSON.stringify({
-        success: false,
-        transaction: TRANSFER,
-        network: "stellar:testnet",
-        errorReason: "settle_exact_stellar_transaction_failed",
-      }),
-      "utf8",
-    ).toString("base64");
-    const view = await evaluate({
-      hash: TRANSFER,
-      header: `PAYMENT-RESPONSE: ${receipt}`,
-      fetchImpl: mock.fetch,
-    });
+    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
     }
-    expect(view.transaction.diagnosis?.evidence.facilitatorContradictedLedger).toBe(true);
-    expect(view.transaction.contradiction).toBe("facilitator_failed_ledger_success");
-    expect(view.transaction.diagnosis?.outcome).toBe("ok");
-    expect(view.transaction.diagnosis?.cause).toBeNull();
+    expect(view.transaction.transfer?.from).toBe(view.transaction.sourceAccount);
+    expect(view.transaction.shape.shaped).toBe(false);
+    expect(view.transaction.shape.reason).toContain("the payer is the transaction's own source");
+    expect(view.transaction.diagnosis).toBeNull();
+    expect(view.transaction.contradiction).toBeNull();
+  });
+
+  it("calls a fee-bump transfer whose payer is still the source not x402-shaped", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${FEE_BUMP}`)
+        ? jsonResponse(fixture("tx-transfer-fee-bump"))
+        : undefined,
+    );
+    const view = await evaluate({ hash: FEE_BUMP, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    expect(view.transaction.feeBump).toBe(true);
+    expect(view.transaction.feeAccount).toBe(
+      "GCWGOMICRFU4C5PF77A7BUB4EPNYZ3OIHEVUO6JENKPPCML6GESYMQPM",
+    );
+    expect(view.transaction.sourceAccount).toBe(
+      "GDEDGFSQJ4GGCZFJUQKVBXG3UOQI5VQYXOYMNP4DF5W6M7VMYJ6MYTCH",
+    );
+    expect(view.transaction.shape.shaped).toBe(false);
+    expect(view.transaction.diagnosis).toBeNull();
   });
 
   it("never calls it failed when the ledger recorded the transaction as unsuccessful", async () => {
-    // A failed transaction with a successful receipt: the other direction of
-    // contradiction, and the ledger's FAILED is the outcome that is shown.
+    // A failed transaction: the ledger's FAILED is the outcome that is shown,
+    // and the shape is still the shape.
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`)
-        ? jsonResponse({ ...fixture("tx-transfer"), successful: false })
+      url.endsWith(`/transactions/${SHAPED}`)
+        ? jsonResponse({ ...fixture("tx-x402-shaped"), successful: false })
         : undefined,
     );
-    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
@@ -164,7 +187,7 @@ describe("evaluate", () => {
   it("says indeterminate when Horizon cannot be reached, and makes no diagnosis", async () => {
     const mock = mockFetch(() => jsonResponse({ status: 502 }, 502));
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: "",
       fetchImpl: mock.fetch,
     });
@@ -174,34 +197,13 @@ describe("evaluate", () => {
   it("refuses a seed in the header box without making a single request", async () => {
     const mock = mockFetch(() => undefined);
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: seed(3),
       fetchImpl: mock.fetch,
     });
     expect(view).toEqual({ kind: "seed_refused" });
     // The spy says nothing left the browser: not one fetch call.
     expect(mock.calls).toHaveLength(0);
-  });
-
-  it("reads a fee-bump transfer and names the sponsor as the payer", async () => {
-    const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${FEE_BUMP}`)
-        ? jsonResponse(fixture("tx-transfer-fee-bump"))
-        : undefined,
-    );
-    const view = await evaluate({ hash: FEE_BUMP, header: "", fetchImpl: mock.fetch });
-    expect(view.kind).toBe("tx");
-    if (view.kind !== "tx") {
-      return;
-    }
-    expect(view.transaction.feeBump).toBe(true);
-    expect(view.transaction.feeAccount).toBe(
-      "GCWGOMICRFU4C5PF77A7BUB4EPNYZ3OIHEVUO6JENKPPCML6GESYMQPM",
-    );
-    expect(view.transaction.sourceAccount).toBe(
-      "GDEDGFSQJ4GGCZFJUQKVBXG3UOQI5VQYXOYMNP4DF5W6M7VMYJ6MYTCH",
-    );
-    expect(view.transaction.diagnosis?.outcome).toBe("ok");
   });
 
   it("does not diagnose a transaction that is not a SEP-41 transfer", async () => {
@@ -217,16 +219,14 @@ describe("evaluate", () => {
     expect(view.transaction.notTransferReason).toBe(
       "the contract function is `trade`, not `transfer`",
     );
+    expect(view.transaction.shape.shaped).toBe(false);
     // No transfer means no diagnosis: nothing is inferred from an operation the
     // page does not recognise.
     expect(view.transaction.diagnosis).toBeNull();
     expect(view.transaction.contradiction).toBeNull();
   });
 
-  it("still shows the ledger case banner-free when the card is not a transfer", async () => {
-    // The arranged ledger-case receipt is for 7eb6..., which is a `trade` call.
-    // The receipt is read and shown, and the page offers no diagnosis for it —
-    // which is why the README says the ledger case is shown on the ledger side.
+  it("shows the receipt on the trade call and still diagnoses nothing", async () => {
     const mock = mockFetch((url) =>
       url.endsWith(`/transactions/${NOT_X402}`) ? jsonResponse(fixture("tx-not-x402")) : undefined,
     );

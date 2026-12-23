@@ -6,8 +6,12 @@
  *
  *  1. ask Horizon (testnet, then mainnet); a miss is "not found", an unanswered
  *     request is "indeterminate", and neither is ever reported as a failure;
- *  2. decode the envelope; a transaction whose call is not SEP-41
- *     `transfer(from, to, amount)` gets its facts shown and NO diagnosis;
+ *  2. decode the envelope and apply the four-condition x402 shape rule (see
+ *     `X402Shape` in xdr.ts): a transaction whose call is not SEP-41
+ *     `transfer(from, to, amount)`, or whose payer sourced the transaction
+ *     itself, or whose authorization entry does not name the payer, or whose
+ *     root invocation has sub-invocations, gets its facts shown and NO
+ *     diagnosis;
  *  3. if the user pasted a PAYMENT-RESPONSE value, hand the receipt and the
  *     ledger result to `@x402-lens/core`'s diagnose() and show what it says —
  *     including the case this tool exists for, where the facilitator reported a
@@ -30,7 +34,7 @@ import {
 
 import { classifyHeaderInput, type HeaderInput } from "./input.js";
 import { lookupTransaction, type FetchLike, type HorizonNetwork } from "./horizon.js";
-import { decodeEnvelope, type DecodedTransaction } from "./xdr.js";
+import { decodeEnvelope, type DecodedTransaction, type X402Shape } from "./xdr.js";
 
 /** The header names a user might paste along with the value. */
 const HEADER_LINE = /^(PAYMENT-RESPONSE|X-PAYMENT-RESPONSE)\s*:\s*(.*)$/i;
@@ -63,6 +67,8 @@ export interface TransactionView {
   sourceAccount: string;
   transfer: DecodedTransaction["transfer"];
   notTransferReason: string | null;
+  /** The four-condition x402 shape verdict over the transfer and its entries. */
+  shape: X402Shape;
   header: HeaderView | null;
   diagnosis: Diagnosis | null;
   /** Set when the receipt and the ledger disagree, in either direction. */
@@ -251,6 +257,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
         sourceAccount: record.sourceAccount,
         transfer: null,
         notTransferReason: "the transaction envelope could not be read",
+        shape: { shaped: false, reason: "the envelope could not be read" },
         header,
         diagnosis: null,
         contradiction: null,
@@ -258,22 +265,21 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
     };
   }
 
-  const diagnosis =
-    decoded.transfer === null
-      ? null
-      : await diagnoseTransaction(
-          {
-            hash: record.hash,
-            network: lookup.network,
-            successful: record.successful,
-            createdAt: record.createdAt,
-            feeBump: decoded.feeBump,
-            feeAccount: decoded.feeAccount,
-            sourceAccount: decoded.sourceAccount,
-          },
-          decoded,
-          header,
-        );
+  const diagnosis = !decoded.shape.shaped
+    ? null
+    : await diagnoseTransaction(
+        {
+          hash: record.hash,
+          network: lookup.network,
+          successful: record.successful,
+          createdAt: record.createdAt,
+          feeBump: decoded.feeBump,
+          feeAccount: decoded.feeAccount,
+          sourceAccount: decoded.sourceAccount,
+        },
+        decoded,
+        header,
+      );
 
   return {
     kind: "tx",
@@ -288,6 +294,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
       sourceAccount: decoded.sourceAccount,
       transfer: decoded.transfer,
       notTransferReason: decoded.notTransferReason,
+      shape: decoded.shape,
       header,
       diagnosis,
       contradiction:

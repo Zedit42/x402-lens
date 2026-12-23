@@ -182,17 +182,19 @@ function arrangedExampleRow(): string {
   return `<a href="${escapeHtml(href)}">Load that example header</a> <span class="tag">arranged</span>`;
 }
 
-/** The example list: three real testnet transactions, each labelled honestly. */
+/** The example list: four real testnet transactions, each labelled honestly. */
 function examples(): string {
   return `<h2>Try an example</h2>
-<p class="note">Three real transactions on testnet. The first is not an x402 payment; the other
-two match the shape and are not confirmed payments.</p>
+<p class="note">Four real transactions on testnet. The first is not an x402 payment. The second
+has the x402 exact shape and is still not a confirmed payment. The last two are SEP-41 transfers
+whose payer sent the transaction itself, which is not the x402 shape.</p>
 <p class="examples">
 ${EXAMPLES.map(exampleRow).join("\n")}
 </p>
 <p class="note">The ledger case — a facilitator that reported a failure for a transaction the
 ledger settled — needs a receipt to compare against. Its header is <em>arranged</em>: it was
-constructed for the demo, not captured from a facilitator.
+constructed for the demo. No facilitator is known to have reported a failure for this
+transaction.
 ${arrangedExampleRow()}</p>`;
 }
 
@@ -313,11 +315,22 @@ export function renderTransaction(view: TransactionView): string {
 ${escapeHtml(view.notTransferReason ?? "the operation is not a SEP-41 transfer")} — so no diagnosis is
 shown here rather than one inferred from an operation this page does not recognise.</div>`,
     );
+  } else if (!view.shape.shaped) {
+    parts.push(
+      `<div class="bad"><strong>transfer, not x402-shaped</strong><br>
+This transaction calls SEP-41 <code>transfer(from, to, amount)</code> on a token contract, but it does
+not have the shape an x402 exact payment has: ${escapeHtml(view.shape.reason ?? "a condition of the shape rule failed")}.
+A facilitator builds the settlement transaction from its own account and the payer only authorizes
+the invocation, so a transfer the payer sent itself is not an x402 payment. No diagnosis is shown
+here.</div>`,
+    );
   } else {
     parts.push(
       `<p class="lead">Looks like an x402 exact payment</p>
-<p class="note">Matches the SEP-41 transfer shape used by x402 exact payments. This does not
-confirm an x402 payment was made.</p>`,
+<p class="note">All four conditions hold: the call is <code>transfer</code> with three arguments, the
+payer is not the transaction's own source, an authorization entry names the payer, and the root
+invocation has no sub-invocations. That is the shape the facilitator's own verification checks. It
+does not confirm an x402 payment was made.</p>`,
     );
   }
 
@@ -337,8 +350,8 @@ ${kv("envelope", view.feeBump ? "fee bump (the fee was paid by a sponsor)" : "pl
 <dt>from</dt><dd>${addressLink(t.from, base)}</dd>
 <dt>to</dt><dd>${addressLink(t.to, base)}</dd>
 <dt>amount</dt><dd>${escapeHtml(formatStroops(t.amount))} <span class="note">(${escapeHtml(t.amount)} stroops)</span></dd>
-<dt>payer (fee source)</dt><dd>${addressLink(view.feeAccount, base)}</dd>
-<dt>transaction source</dt><dd>${addressLink(view.sourceAccount, base)}</dd>
+<dt>fee source</dt><dd>${addressLink(view.feeAccount, base)}</dd>
+<dt>transaction source (the facilitator's account, on a settlement)</dt><dd>${addressLink(view.sourceAccount, base)}</dd>
 </dl>`);
   } else {
     parts.push(`<h2>Accounts</h2>

@@ -15,7 +15,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { evaluate } from "../src/evaluate.js";
-import { ARRANGED_HEADER_LINE, ARRANGED_HEADER_VALUE, EXAMPLES } from "../src/examples.js";
+import {
+  ARRANGED_HEADER_LINE,
+  ARRANGED_HEADER_VALUE,
+  EXAMPLES,
+  X402_SHAPED_HASH,
+} from "../src/examples.js";
 import {
   CONTENT_SECURITY_POLICY,
   documentShell,
@@ -35,6 +40,7 @@ function fixture(name: string): Record<string, unknown> {
   >;
 }
 
+const SHAPED = X402_SHAPED_HASH;
 const TRANSFER = "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c";
 const NOT_X402 = "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d";
 
@@ -56,12 +62,15 @@ describe("the landing page", () => {
     expect(links).toHaveLength(EXAMPLES.length + 1);
   });
 
-  it("points the arranged example at the transfer, never at the trade call", () => {
+  it("points the arranged example at the x402-shaped transaction, and only there", () => {
     const html = renderHome();
     const arranged = EXAMPLES.find((example) => example.arrangedHeader);
-    expect(arranged?.hash).toBe(TRANSFER);
-    expect(html).toContain(`/tx/${TRANSFER}?example=header`);
-    expect(html).not.toContain(`/tx/${NOT_X402}?example=header`);
+    expect(arranged?.hash).toBe(SHAPED);
+    expect(html).toContain(`/tx/${SHAPED}?example=header`);
+    // The trade call and the two payer-sourced transfers carry no receipt link.
+    for (const example of EXAMPLES.filter((e) => !e.arrangedHeader)) {
+      expect(html).not.toContain(`/tx/${example.hash}?example=header`);
+    }
   });
 
   it("marks the arranged receipt as arranged, and only that one", () => {
@@ -70,7 +79,10 @@ describe("the landing page", () => {
     expect(arrangedRow.test(html)).toBe(true);
     // The word appears once, next to that one button.
     expect(html.match(/arranged/g)?.length).toBeGreaterThan(0);
-    expect(html).toContain("constructed for the demo, not captured from a facilitator");
+    expect(html).toContain("constructed for the demo");
+    expect(html).toContain("No facilitator is known to have reported a failure");
+    // The page never claims the receipt came from a facilitator.
+    expect(html).not.toContain("captured from a facilitator");
   });
 
   it("never puts a header value into a link", () => {
@@ -116,7 +128,7 @@ describe("a pasted receipt is treated as untrusted text", () => {
   it("escapes an image payload in a receipt field instead of emitting it", async () => {
     const payload = "<img src=x onerror=alert(1)>";
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
     const header = receipt({
       success: false,
@@ -126,7 +138,7 @@ describe("a pasted receipt is treated as untrusted text", () => {
       network: "stellar:testnet",
     });
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: `PAYMENT-RESPONSE: ${header}`,
       fetchImpl: mock.fetch,
     });
@@ -147,10 +159,10 @@ describe("a pasted receipt is treated as untrusted text", () => {
 
   it("escapes a payload in an unreadable receipt's problem text too", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: `PAYMENT-RESPONSE: ${Buffer.from("<script>alert(1)</script>", "utf8").toString("base64")}`,
       fetchImpl: mock.fetch,
     });
@@ -165,10 +177,10 @@ describe("a pasted receipt is treated as untrusted text", () => {
 
   it("keeps the word arranged off a receipt the user pasted themselves", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: ARRANGED_HEADER_LINE,
       fetchImpl: mock.fetch,
     });
@@ -184,10 +196,10 @@ describe("a pasted receipt is treated as untrusted text", () => {
 describe("the settlement banner", () => {
   it("is shown when the receipt says failed and the ledger settled", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
     const view = await evaluate({
-      hash: TRANSFER,
+      hash: SHAPED,
       header: ARRANGED_HEADER_LINE,
       fetchImpl: mock.fetch,
     });
@@ -203,9 +215,9 @@ describe("the settlement banner", () => {
 
   it("is absent when no receipt was pasted", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
-    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
@@ -217,9 +229,9 @@ describe("the settlement banner", () => {
 describe("the pipeline block", () => {
   it("shows the six stages and calls the off-chain ones unobservable", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
-    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
@@ -250,34 +262,53 @@ describe("the pipeline block", () => {
     expect(html).not.toContain("Looks like an x402 exact payment");
   });
 
-  it("states that a transfer only matches the shape and confirms nothing", async () => {
+  it("says a payer-sourced transfer is transfer, not x402-shaped, and diagnoses nothing", async () => {
     const mock = mockFetch((url) =>
       url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
     );
     const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("transfer, not x402-shaped");
+    expect(html).toContain("the payer is the transaction&#39;s own source");
+    expect(html).toContain("No pipeline is shown");
+    // The page must not tell the facilitator story about a transaction its own
+    // sender sourced.
+    expect(html).not.toContain("Looks like an x402 exact payment");
+  });
+
+  it("states the four conditions and that matching them confirms nothing", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
     }
     const html = renderTransaction(view.transaction);
     expect(html).toContain("Looks like an x402 exact payment");
-    expect(html).toContain("This does not\nconfirm an x402 payment was made.");
+    expect(html).toContain("All four conditions hold");
+    expect(html).toContain("does not confirm an x402 payment was made.");
   });
 });
 
 describe("the amounts and the refusals", () => {
   it("renders a stroop amount as seven decimals and keeps the integer", async () => {
     const mock = mockFetch((url) =>
-      url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
     );
-    const view = await evaluate({ hash: TRANSFER, header: "", fetchImpl: mock.fetch });
+    const view = await evaluate({ hash: SHAPED, header: "", fetchImpl: mock.fetch });
     expect(view.kind).toBe("tx");
     if (view.kind !== "tx") {
       return;
     }
     const html = renderTransaction(view.transaction);
-    expect(html).toContain("0.5000000");
-    expect(html).toContain("5000000 stroops");
+    expect(html).toContain("1.0000000");
+    expect(html).toContain("10000000 stroops");
   });
 
   it("says not found without calling anything a failure", () => {
