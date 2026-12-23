@@ -33,6 +33,73 @@ current head is
 (51 s, 21 steps); the numbers in this README are local measurements on macOS, not
 CI output.
 
+## How to run
+
+Node **22.12 or newer** (`engines.node`) and pnpm **10.13.1** (`packageManager`).
+Nothing else is installed at this level: no database server, no browser, no
+account.
+
+```bash
+pnpm install                                  # workspace install, no network at runtime
+pnpm -C examples/broken demo                  # THE demo: four payments, diagnosed
+pnpm -C packages/explorer start               # browse the traces: http://127.0.0.1:4319/
+pnpm -C apps/web build && pnpm -C apps/web serve   # the public page on loopback
+pnpm verify                                   # format, lint, typecheck, test, secret-scan
+```
+
+The live public explorer needs no install at all: **https://x402-lens.vercel.app**.
+
+Environment variables are **names only** in [`.env.example`](.env.example) — no
+values are committed anywhere: `X402_LENS_NETWORK`, `X402_LENS_HORIZON_URL`,
+`X402_LENS_RPC_URL`, `X402_LENS_FACILITATOR_URL`, `X402_LENS_TIMEOUT_MS`,
+`X402_LENS_CACHE_TTL_MS`, `X402_LENS_STORE_MAX_TRACES`,
+`X402_LENS_STORE_MAX_AGE_HOURS`, `X402_LENS_EXPLORER_HOST`,
+`X402_LENS_EXPLORER_PORT`, and `X402_LENS_EXAMPLE_SEED` (read only by
+`examples/broken`, only when a scenario has to sign; scenarios 1 and 2 do not).
+
+The network-capable checks are opt-in and never run in CI:
+
+```bash
+X402_LENS_LIVE=1 pnpm -C packages/probes test   # the probe tests against testnet
+pnpm -C examples/broken capture                 # re-record the scenarios
+pnpm bench --live                               # timings that include testnet reads
+```
+
+## Who it is for
+
+- **Agent developers** whose x402 client got "failed" back and who need to know,
+  before paying again, whether the money already moved.
+- **x402 resource servers** that want to answer "did this settle?" from the
+  ledger rather than from a facilitator's reply.
+- **Facilitator operators** whose clients report `settle_exact_stellar_transaction_failed`
+  for settlements the ledger recorded as `SUCCESS`, and who need that gap visible.
+
+## Verify on Stellar
+
+Everything this repository cites from the chain can be checked yourself. Account
+addresses and hashes are linked to [stellar.expert](https://stellar.expert); the
+lens builds the same links (`/explorer/testnet/…` or `/explorer/public/…`,
+chosen by the network the lookup answered on).
+
+| what | where | on stellar.expert |
+| --- | --- | --- |
+| the x402-shaped transfer used as the ledger case | `e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2` (testnet, ledger 6389637, 1.0000000 XLM) | <https://stellar.expert/explorer/testnet/tx/e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2> |
+| its payer (authorization entry address) | `GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO` | <https://stellar.expert/explorer/testnet/account/GAUVRPKPQBL2S64JS32M3E2RZIXPCT5XNIKZR2GEYHTHG5VIEGC7GWGO> |
+| its payee, and its transaction source (also the fee account: no fee bump) | `GAAXKBJDUEHU5GHMIP3XYAZZFTV7K6X3DF6AD2BHVUZPOAI5WDD5KYU5`; `GBW27SEQMS7FM7TRJAOYYQGAVVJQ2SCLZSECEDMPTOEQCC4QARX26BTG` | <https://stellar.expert/explorer/testnet/account/GAAXKBJDUEHU5GHMIP3XYAZZFTV7K6X3DF6AD2BHVUZPOAI5WDD5KYU5> |
+| the SEP-41 transfer whose payer sent it itself | `8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c` (testnet, ledger 6384091) | <https://stellar.expert/explorer/testnet/tx/8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c> |
+| the same shape with a fee bump | `b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef` (testnet, ledger 6384079) | <https://stellar.expert/explorer/testnet/tx/b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef> |
+| the contract call that is not a transfer | `7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d` (testnet, ledger 6371586) | <https://stellar.expert/explorer/testnet/tx/7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d> |
+| the accounts the two pre-signing scenarios fail on | `GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7`, `GA222IF5CAODCVDK7IAACYHQDDERQFZXF66QYIXJ7S347HC3EPWEWLWO` | <https://stellar.expert/explorer/testnet/account/GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7> |
+
+**None of these transactions are ours.** They were found by scanning public
+Horizon for operations with the x402 shape; who made them and why is not known
+to this repository. They are cited as examples, not as our own settlements — see
+"Ours, a real x402 payment" below for the one transaction this project did make.
+
+What is **arranged** (constructed here, not observed) is marked everywhere it
+appears: the facilitator reply in the ledger case, the `no-payment-response`
+scenario, and nothing else.
+
 ## Layout
 
 ```
