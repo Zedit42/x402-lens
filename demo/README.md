@@ -7,10 +7,10 @@ pnpm install
 pnpm -C demo record
 ```
 
-`record` renders the caption cards, records the four terminal segments with
+`record` renders the caption cards, records the five terminal segments with
 `vhs`, records the local explorer and the public web explorer in a real browser
 with Playwright, and composites the segments into
-**`demo/out/x402-lens-demo.mp4`** — 1920×1080, H.264, about 89 seconds, no audio
+**`demo/out/x402-lens-demo.mp4`** — 1920×1080, H.264, about 103 seconds, no audio
 (the demo is captioned, not narrated). One still per segment is written to
 `demo/out/frames/`. `demo/out/` is in `.gitignore`; the video is a build artefact,
 not a source file.
@@ -38,6 +38,7 @@ absence surfaces at the build step.
 | the ledger case (longest) | `demo/tapes/02-ledger-case.tape` | `demo/out/seg2-ledger-case.mp4` |
 | the local explorer | `demo/explorer-video.ts` | `demo/out/seg3-explorer/explorer.webm` |
 | the public web explorer | `demo/web-video.ts` | `demo/out/seg4-web/web.webm` |
+| our own payment | `demo/tapes/05-our-payment.tape` | `demo/out/seg5-our-payment.mp4` |
 | MCP | `demo/tapes/04-mcp.tape` | `demo/out/seg4-mcp.mp4` |
 | composite | `demo/build-video.ts` | `demo/out/x402-lens-demo.mp4` |
 
@@ -52,7 +53,9 @@ the store read-only, the public-page segment opens a static build and answers it
 one Horizon request from `apps/web/test/fixtures/tx-transfer.json` (so the take
 is deterministic and offline — the caption names the page, not a live lookup),
 the MCP segment answers from a recorded fixture, and the scenario segment prints
-the diagnosis of recorded fixtures.
+the diagnosis of recorded fixtures. The pay segment reads the Horizon record
+saved in `apps/web/test/fixtures/tx-ours.json` and prints only the public keys and
+the hash; `examples/pay` is never run, so no keypair is created by a recording.
 
 ## Re-recording one segment
 
