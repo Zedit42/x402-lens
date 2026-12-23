@@ -744,7 +744,7 @@ and the per-segment commands are in [`demo/README.md`](demo/README.md);
 
 The segments, in order: the title card; the four broken scenarios; the arranged
 ledger case (the longest, 30 s); the local explorer; the public web explorer,
-where the arranged receipt against a real testnet transfer puts "This payment
+where the arranged receipt against a real testnet x402-shaped settlement puts "This payment
 settled. Do not retry." at the top of the page and the six-stage pipeline below
 it; and the MCP walkthrough. In the web segment Horizon is answered from the
 recorded fixture, so the take is deterministic — the caption names the page, not
