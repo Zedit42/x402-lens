@@ -4,6 +4,8 @@
 tells you why a payment failed, from the ledger, instead of repeating what the
 facilitator said.**
 
+What is arranged in this repository, in one line: the facilitator reply in the `ledger-success-facilitator-failed` scenario and the whole `no-payment-response` scenario are constructed here, and every other value in the fixtures, the trace store and the explorer was read from real Horizon response data.
+
 Why that matters: `@x402/stellar` 2.34.0 answers `settle_exact_stellar_transaction_failed`
 for a transaction that is still pending *and* for one the ledger then recorded as
 `SUCCESS`. An agent that believes "failed" pays twice. x402-lens reads the ledger
