@@ -268,6 +268,57 @@ describe("evaluate", () => {
     expect(view.transaction.diagnosis).toBeNull();
   });
 
+  it("shows a receipt that names no transaction but never compares it", async () => {
+    // A receipt with no `transaction` field answers for nothing in particular.
+    // It is kept for display and withheld from diagnose(), so there is no
+    // banner and no cause taken from it.
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: `PAYMENT-RESPONSE: ${Buffer.from(
+        JSON.stringify({ success: false, errorReason: "settle_exact_stellar_transaction_failed" }),
+        "utf8",
+      ).toString("base64")}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    expect(view.transaction.headerUnnamed).toBe(true);
+    // Shown, not compared.
+    expect(view.transaction.header?.success).toBe(false);
+    expect(view.transaction.headerMismatch).toBeNull();
+    expect(view.transaction.contradiction).toBeNull();
+    expect(view.transaction.diagnosis?.evidence.facilitatorContradictedLedger).toBe(false);
+    // The diagnosis still exists — the shape rule passed — but the receipt did
+    // not feed it: no facilitator reason, no contradiction.
+    expect(view.transaction.diagnosis?.evidence.facilitatorReason).toBeNull();
+  });
+
+  it("treats a receipt whose transaction field is null the same way", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: `PAYMENT-RESPONSE: ${Buffer.from(
+        JSON.stringify({ success: true, transaction: null }),
+        "utf8",
+      ).toString("base64")}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    expect(view.transaction.headerUnnamed).toBe(true);
+    expect(view.transaction.contradiction).toBeNull();
+    expect(view.transaction.headerMismatch).toBeNull();
+  });
+
   it("keeps a receipt that names this transaction and still diagnoses nothing", async () => {
     // The trade call has no transfer, so no diagnosis is given whatever the
     // receipt says; a receipt that names this transaction is still shown.

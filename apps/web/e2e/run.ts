@@ -233,6 +233,23 @@ await page.click("button.go");
 await expectText(page, "This receipt is for a different transaction");
 await page.screenshot({ path: join(SHOTS, "desktop-receipt-mismatch.png"), fullPage: true });
 
+// 4d. A receipt that names no transaction at all: it is shown, it is not
+//     compared, and no banner appears.
+const unnamedReceipt = Buffer.from(
+  JSON.stringify({ success: false, errorReason: "settle_exact_stellar_transaction_failed" }),
+  "utf8",
+).toString("base64");
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.fill("#hash", EXAMPLES.shaped);
+await page.fill("#header", `PAYMENT-RESPONSE: ${unnamedReceipt}`);
+await page.click("button.go");
+await expectText(page, "This receipt names no transaction, so it was not compared.");
+await expectText(page, "Receipt you supplied");
+if ((await page.innerText("body")).includes("This payment settled")) {
+  fail("a receipt that names no transaction raised the settlement banner");
+}
+await page.screenshot({ path: join(SHOTS, "desktop-receipt-unnamed.png"), fullPage: true });
+
 // 5. A SEP-41 transfer whose payer sent the transaction itself is not
 //    x402-shaped: the page shows the facts and refuses the shape.
 await page.goto(`${BASE}/`, { waitUntil: "load" });
@@ -313,7 +330,8 @@ if (consoleErrors.length > 0) {
 await browser.close();
 server.close();
 process.stdout.write(
-  `e2e ok: 13 checks, screenshots in demo/out/e2e/\n` +
+  `e2e ok: 14 checks, screenshots in demo/out/e2e/\n` +
     "  desktop-home.png desktop-not-x402.png desktop-shaped.png desktop-settled-banner.png\n" +
-    "  desktop-receipt-mismatch.png desktop-not-shaped.png mobile-settled-banner.png mobile-shaped.png\n",
+    "  desktop-receipt-mismatch.png desktop-receipt-unnamed.png desktop-not-shaped.png\n" +
+    "  mobile-settled-banner.png mobile-shaped.png\n",
 );

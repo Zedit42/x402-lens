@@ -80,6 +80,14 @@ export interface TransactionView {
    */
   headerMismatch: string | null;
   /**
+   * True when a receipt was supplied but it names no transaction at all.
+   *
+   * A receipt with no `transaction` field answers for nothing in particular, so
+   * it is shown as the user's receipt and never compared: no banner, no cause,
+   * no diagnosis is built from it. The page says so in one sentence.
+   */
+  headerUnnamed: boolean;
+  /**
    * True when the page was opened with `?example=header` at a hash that has no
    * example receipt.
    *
@@ -285,6 +293,11 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
     read.transaction.trim().toLowerCase() !== record.hash.toLowerCase();
   const header = mismatch ? null : read;
   const headerMismatch = mismatch && read !== null ? read.transaction : null;
+  // A receipt that names no transaction answers for nothing in particular: it
+  // is shown, and it is not compared.
+  const headerUnnamed =
+    read !== null && (read.transaction === null || read.transaction.trim() === "");
+  const compared = header !== null && !headerUnnamed ? header : null;
 
   if (decoded === null) {
     return {
@@ -303,6 +316,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
         shape: { shaped: false, reason: "the envelope could not be read" },
         header,
         headerMismatch,
+        headerUnnamed,
         exampleParameterIgnored: input.exampleParameterIgnored === true,
         headerArranged: header !== null && input.headerArranged === true,
         diagnosis: null,
@@ -324,7 +338,7 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
           sourceAccount: decoded.sourceAccount,
         },
         decoded,
-        header,
+        compared,
       );
 
   return {
@@ -343,11 +357,12 @@ export async function evaluate(input: EvaluateInput): Promise<View> {
       shape: decoded.shape,
       header,
       headerMismatch,
+      headerUnnamed,
       exampleParameterIgnored: input.exampleParameterIgnored === true,
       headerArranged: header !== null && input.headerArranged === true,
       diagnosis,
       contradiction:
-        diagnosis === null ? null : contradictionOf(diagnosis, header, record.successful),
+        diagnosis === null ? null : contradictionOf(diagnosis, compared, record.successful),
     },
   };
 }

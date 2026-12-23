@@ -512,6 +512,29 @@ describe("a receipt for another transaction", () => {
     expect(html).toContain("Looks like an x402 exact payment");
   });
 
+  it("shows an unnamed receipt with a sentence saying it was not compared", async () => {
+    const mock = mockFetch((url) =>
+      url.endsWith(`/transactions/${SHAPED}`) ? jsonResponse(fixture("tx-x402-shaped")) : undefined,
+    );
+    const view = await evaluate({
+      hash: SHAPED,
+      header: `PAYMENT-RESPONSE: ${receipt({ success: false })}`,
+      fetchImpl: mock.fetch,
+    });
+    expect(view.kind).toBe("tx");
+    if (view.kind !== "tx") {
+      return;
+    }
+    const html = renderTransaction(view.transaction);
+    expect(html).toContain("This receipt names no transaction, so it was not compared.");
+    // The receipt itself is still on the page.
+    expect(html).toContain("Receipt you supplied");
+    expect(html).toContain("Looks like an x402 exact payment");
+    // And nothing was concluded from it.
+    expect(html).not.toContain("This payment settled");
+    expect(html).not.toContain("Example receipt (arranged)");
+  });
+
   it("draws no receipt section at all when ?example=header lands elsewhere", async () => {
     const mock = mockFetch((url) =>
       url.endsWith(`/transactions/${TRANSFER}`) ? jsonResponse(fixture("tx-transfer")) : undefined,

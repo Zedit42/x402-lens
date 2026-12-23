@@ -301,6 +301,14 @@ built from a receipt, no cause taken from it.</div>`;
 with. Paste a PAYMENT-RESPONSE value to see the comparison.</p>`;
   }
   const h = view.header;
+  // A receipt with no transaction field is shown as supplied and never
+  // compared: it answers for no particular transaction, so there is nothing to
+  // compare it against and the sentence says so.
+  const unnamed = view.headerUnnamed
+    ? `<div class="bad"><strong>This receipt names no transaction, so it was not compared.</strong><br>
+A receipt answers for the transaction it names; this one names none. Nothing above used it: no
+banner, no pipeline stage built from a receipt, no cause taken from it.</div>`
+    : "";
   return `<h2>${view.headerArranged ? "Example receipt (arranged)" : "Receipt you supplied"}</h2>
 <dl class="kv">
 ${kv("header", h.name ?? "(name not given)")}
@@ -309,7 +317,8 @@ ${kv("success", String(h.success))}
 ${kv("transaction", String(h.transaction))}
 ${kv("errorReason", String(h.errorReason))}
 ${kv("problem", String(h.problem))}
-</dl>`;
+</dl>
+${unnamed}`;
 }
 
 /** One row per stage of the shared six-stage pipeline. */
