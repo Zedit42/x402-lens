@@ -29,11 +29,10 @@ build of `apps/web/dist`, imported from this repository by Vercel.
 Demo video: _placeholder — link to be added when the recording is published._
 (`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
 See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
-`@x402/stellar` 2.34.0. CI runs on GitHub Actions — the latest green run for the
-current head is
-[run 51297761999](https://github.com/Zedit42/x402-lens/actions/runs/51297761999)
-(51 s, 21 steps); the numbers in this README are local measurements on macOS, not
-CI output.
+`@x402/stellar` 2.34.0. CI runs on GitHub Actions — the latest green run is
+[run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
+at `5452811` (60 s, 21 steps); the numbers in this README are local measurements
+on macOS, not CI output.
 
 ## How to run
 
@@ -431,7 +430,7 @@ is not a statement about any payment, and a timeout or a 5xx says
 `dist/` on loopback, answers every Horizon request from the recorded fixtures, and
 drives Chromium through the five examples, the arranged ledger case, a receipt
 pasted through the form, the seed refusal (asserting the seed is not echoed back)
-and a phone-width viewport. Nine screenshots are written to `demo/out/e2e/`
+and a phone-width viewport. Ten screenshots are written to `demo/out/e2e/`
 (gitignored). This is what proves
 the shipped document loads its bundle under the CSP it ships with: a blocked
 script would leave `#app` empty and fail the first assertion.
@@ -733,20 +732,21 @@ Stated plainly, because a judge should be able to find these without reading the
 source:
 
 - **CI ran for the first time on 2026-12-22**, on GitHub Actions; the latest
-  green run for the current head is
-  [run 51297761999](https://github.com/Zedit42/x402-lens/actions/runs/51297761999)
-  (51 s, all 21 steps, including the web build and the bundle grep that ship the
-  public explorer). The very first run failed on the `Native module is usable`
+  green run is
+  [run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
+  at `5452811` (60 s, all 21 steps, including the web build and the bundle grep
+  that ship the public explorer). The very first run failed on the `Native module is usable`
   step, because that step required `better-sqlite3` from the repository root
   where pnpm's strict tree does not resolve it; the step now runs from
   `packages/store`, which is the package that declares the dependency. Every
   *performance* figure in this README is still a local measurement on macOS, not
   CI output — CI runs the tests, not the benchmarks.
-- **The local explorer's HTML was not checked in a browser.** Its markup is
-  asserted as text by the test suite and by hand over HTTP. The *public* page is
-  driven by Playwright against the real build (desktop and mobile), which is what
-  proved it loads its bundle under the CSP at all; the local explorer has no
-  browser test.
+- **The local explorer has no committed browser test.** Its markup is asserted as
+  text by the test suite and by hand over HTTP; `demo/explorer-video.ts` does open
+  it in a real Chromium page (that is how the explorer segment is recorded) and
+  `pnpm -C packages/explorer test` never launches a browser. The *public* page is
+  the one with a Playwright suite against the real build (desktop and mobile),
+  which is what proved it loads its bundle under the CSP at all.
 - **Vercel deploys through the repository import; no token exists in this shell.**
   The site is live at https://x402-lens.vercel.app and is built by Vercel from
   this repository with no dashboard settings: `vercel.json` declares the static
@@ -846,12 +846,12 @@ Verified from a real `git clone` into a temporary directory (not a worktree),
 with a frozen lockfile, on the same machine:
 
 ```
-$ git clone <repo> /tmp/x402-clean && cd /tmp/x402-clean
+$ git clone <repo> /tmp/x402-clean2 && cd /tmp/x402-clean2     # at 5452811
 $ pnpm install --frozen-lockfile
 ...
 + better-sqlite3 13.2.0        (prebuild present for linux-x64, darwin-arm64 and
                                  six more; loaded from prebuilds/, no compile)
-Done in 1.1s using pnpm v10.13.1
+Done in 1.2s using pnpm v10.13.1
 
 $ node -e "const D=require('better-sqlite3'); ..."     # run from packages/store
 better-sqlite3 ok { v: '3.54.1' }
@@ -859,15 +859,19 @@ better-sqlite3 ok { v: '3.54.1' }
 $ pnpm verify
 $ pnpm format:check     All matched files use Prettier code style!
 $ pnpm lint             (no output)
-$ pnpm typecheck        core · probes · store · explorer · mcp · examples/broken → Done ×6
+$ pnpm typecheck        core · ui · probes · store · explorer · mcp · web · demo
+                        · examples/broken · examples/pay → Done ×10
 $ pnpm test
-    packages/core       5 files ·  98 passed
-    packages/probes     4 files ·  29 passed | 1 skipped (live, opt-in)
-    packages/store      7 files ·  39 passed
-    packages/explorer   6 files ·  60 passed
-    packages/mcp        4 files ·  35 passed
-    examples/broken     1 file  ·  12 passed
-$ pnpm secret-scan      secret-scan: clean (114 files)
+    packages/core       5 files ·  105 passed
+    examples/pay        2 files ·   11 passed
+    packages/ui         4 files ·   27 passed
+    packages/probes     5 files (1 skipped) · 30 passed | 1 skipped (live, opt-in)
+    packages/store      7 files ·   39 passed
+    examples/broken     1 file  ·   16 passed
+    apps/web            5 files ·   71 passed
+    packages/explorer   6 files ·   47 passed
+    packages/mcp        5 files ·   36 passed
+$ pnpm secret-scan      secret-scan: clean (186 files)
 EXIT=0
 ```
 
@@ -880,7 +884,8 @@ directory is present as well (node-gyp ran during an earlier install); the CI
 step `Native module is usable` asserts the binary loads so a missing prebuild
 fails there rather than at the first tool call. It ran on CI for the first time
 on 2026-12-22 and passed; the latest green run is
-[run 51297761999](https://github.com/Zedit42/x402-lens/actions/runs/51297761999).
+[run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
+at `5452811`.
 
 ### Git history scan
 
@@ -889,14 +894,16 @@ scanned with the same CRC16-checked strkey rule the commit hook uses
 (`scripts/secret-scan.mjs` exports the check from `packages/core/src/strkey.ts`):
 
 ```
-history scan: objects=696 blobs_scanned=372 skipped_large_or_missing=0 findings=0
+history scan: objects=699 blobs_scanned=373 skipped_large_or_missing=0 findings=0
 ```
 
-No Stellar secret seed, private key block, AWS key, GitHub token, Slack token or
-`sk-…` key in any of the 372 blobs across every commit, re-run immediately before
-the push that added our own payment, the fifth example and the seventh segment. The first scan, before the first
-push, counted every object rather than only blobs (317 objects, same zero
-findings). `.env`, `*.sqlite`,
+That line is the scan as of `5452811`, the commit just before the one that carries
+this text: no Stellar secret seed, private key block, AWS key, GitHub token, Slack
+token or `sk-…` key in any of the 373 blobs across every commit up to it. The
+commit that adds this sentence was scanned too, by the tree scan in `pnpm verify`
+and by the same history scan re-run before the push; the number above is not
+rewritten by each document commit. The first scan, before the first push, counted
+every object rather than only blobs (317 objects, same zero findings). `.env`, `*.sqlite`,
 `*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed —
 the only path in the history matching those patterns is `.env.example`, which
 carries names and no values.
@@ -948,7 +955,7 @@ pnpm install
 pnpm -C demo record
 ```
 
-It needs `vhs` (`brew install vhs`) for the four terminal segments, `ffmpeg` for
+It needs `vhs` (`brew install vhs`) for the five terminal segments, `ffmpeg` for
 the composite, and Chromium for Playwright (`pnpm -C demo exec playwright
 install chromium`), which records the explorer and renders the caption cards.
 
@@ -972,6 +979,6 @@ the page, not a live lookup.
 The recording is checked for leaks: every frame in `demo/out/frames/` and 17 sampled
 frames across the finished MP4 were read with OCR and the text searched for a home
 directory, a user name, `localhost`, `.env`, `fromSecret`, a seed-shaped string and
-token patterns — zero matches. The one thing the recording does show is a loopback
-address with a port, in the pay segment's own output (`127.0.0.1:<port>` for the
-resource server), and the data is byte-identical between takes.
+token patterns — zero matches, and no loopback address either: the pay script is not
+run during the recording, the segment reads the output that was saved from it, and the
+data is byte-identical between takes.

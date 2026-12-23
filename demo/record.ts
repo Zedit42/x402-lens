@@ -1,7 +1,7 @@
 /**
  * One command that re-records the whole demo video.
  *
- * It renders the caption cards, records the four terminal segments with `vhs`
+ * It renders the caption cards, records the five terminal segments with `vhs`
  * from the tape files in `demo/tapes/`, records the local explorer and the public
  * web explorer in a real browser with Playwright, and composites the result into
  * `demo/out/x402-lens-demo.mp4`.
