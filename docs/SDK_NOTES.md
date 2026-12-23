@@ -1089,3 +1089,36 @@ payer's") sits under the value instead of in the grid's label column, where a
 long label pushed the value column out of line and made the phone-width page
 overflow horizontally. Measured at 390×844: the document's `scrollWidth` is now
 equal to its `clientWidth`.
+
+## 34. A receipt that names another transaction is not compared at all
+
+A `PAYMENT-RESPONSE` value carries the hash of the transaction it answers for.
+That field is a claim, and if it does not match the hash on the page the receipt
+is simply not evidence about this transaction: comparing the two would put a
+"facilitator said failed, ledger said success" banner on a transaction the
+receipt never spoke about.
+
+`apps/web/src/evaluate.ts` therefore checks the receipt's `transaction` against
+the hash Horizon answered for, case-insensitively after trimming, **before** it
+hands anything to `diagnose()`: on a mismatch `header` is set to `null` and
+`headerMismatch` carries the hash the receipt named. With no receipt there is no
+comparison, no cause, no banner, and `contradictionOf()` returns null. The page
+draws a warning in place of the receipt block, naming the receipt's own hash
+shortened and escaped — the value is attacker-controlled text and goes through
+`escapeHtml` like every other receipt field.
+
+`?example=header` gets the same treatment from the other side: the arranged
+receipt belongs to one transaction, so the parameter is honoured only when the
+route's hash is that transaction. At any other hash the parameter is dropped
+before classification (`EvaluateInput.exampleParameterIgnored`), the receipt is
+never read, and `headerBlock()` draws nothing at all — a section saying "no
+receipt was supplied" would suggest one had been expected.
+
+Two things were also cut from the page while this was open. The
+"transfer, not x402-shaped" paragraph explained the facilitator's role twice —
+once inside the shape rule's own reason string and again as a sentence after it;
+the reason string stands alone now. And the hidden-pipeline note said "a
+diagnosis needs a transfer the page could read", which is wrong for a transfer
+the page read perfectly well and refused on its shape; a transaction with no
+transfer keeps that sentence, a transfer that fails the shape rule reads "No
+pipeline is shown: this transfer is not x402-shaped."

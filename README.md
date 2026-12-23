@@ -336,6 +336,17 @@ The page names the two native asset contract ids it knows (`SDK_NOTES` §33), so
 transfer of the native asset reads "XLM (native)" and "1.0000000 XLM (10000000
 stroops)". Any other contract keeps its id and is given no unit.
 
+**A receipt for another transaction is not compared.** A `PAYMENT-RESPONSE`
+value carries the hash of the transaction it answers for. If that hash is not
+the one on the page, the receipt is dropped before anything is compared: no
+banner, no cause taken from it, no pipeline stage built from it — and a sentence
+of its own says so, naming the hash the receipt carried (shortened):
+*"This receipt is for a different transaction (e1428d…f07cb2). It was not
+compared."* For the same reason `?example=header` is honoured only at the one
+hash the arranged receipt belongs to (`e1428dc4…`); opened at any other hash the
+parameter is ignored and no receipt section is drawn at all, rather than a
+section saying a receipt was expected. `SDK_NOTES` §34.
+
 ## Where we differ from the spec
 
 Every deliberate difference is listed here in one place, because a reviewer
@@ -515,6 +526,14 @@ tool description, the README and the spec notes.
     "The receipt says …" in the banner itself and an "Example receipt
     (arranged)" heading — driven by `?example=header` alone, so a receipt typed
     into the form is never called arranged. `SDK_NOTES` §32, §33.
+
+26. **The page refuses a receipt that names another transaction.** A receipt
+    whose `transaction` field is not the hash on the page is not this
+    transaction's receipt, so `apps/web/src/evaluate.ts` drops it before the
+    comparison: no diagnosis is given it, no banner is raised, and a warning
+    names the hash the receipt carried (shortened, escaped). `?example=header`
+    is honoured only at `e1428dc4…`; on any other hash the parameter is ignored
+    and no receipt section is drawn at all. `SDK_NOTES` §34.
 ## Measured numbers
 
 Every number below was measured on the machine and runtime named here, with
