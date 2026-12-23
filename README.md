@@ -889,12 +889,12 @@ scanned with the same CRC16-checked strkey rule the commit hook uses
 (`scripts/secret-scan.mjs` exports the check from `packages/core/src/strkey.ts`):
 
 ```
-history scan: objects=556 blobs_scanned=312 skipped_large_or_missing=0 findings=0
+history scan: objects=678 blobs_scanned=363 skipped_large_or_missing=0 findings=0
 ```
 
 No Stellar secret seed, private key block, AWS key, GitHub token, Slack token or
-`sk-…` key in any of the 312 blobs across every commit, re-run immediately before
-the push that added the four-condition shape rule and the re-recorded demo. The first scan, before the first
+`sk-…` key in any of the 363 blobs across every commit, re-run immediately before
+the push that added our own payment and the fifth example. The first scan, before the first
 push, counted every object rather than only blobs (317 objects, same zero
 findings). `.env`, `*.sqlite`,
 `*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed —
