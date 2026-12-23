@@ -28,6 +28,7 @@ export const CAPTIONS: ReadonlyArray<{ id: string; text: string }> = [
   { id: "c2c", text: "Without the ledger read it stays settlement_pending." },
   { id: "c3", text: "Explorer: six stages, retryable written out." },
   { id: "c3b", text: "Public explorer: paste the hash, see the ledger. No backend, no sign." },
+  { id: "c6", text: "Our own payment on testnet: the ledger says settled, retryable false." },
   { id: "c4", text: "MCP: x402_diagnose returns structured content." },
 ];
 

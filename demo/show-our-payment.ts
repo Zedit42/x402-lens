@@ -102,6 +102,7 @@ const line = (label: string, value: string): void => {
 process.stdout.write("\n  Our payment on testnet\n");
 line("hash", record.hash);
 line("ledger", String(record.ledger));
+line("stellar.expert", `https://stellar.expert/explorer/testnet/tx/${record.hash}`);
 line("payer", PAYER);
 line("payee", PAYEE);
 line("asset", "XLM (native), 1.0000000");

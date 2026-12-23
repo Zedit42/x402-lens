@@ -18,7 +18,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "..");
 
 /** The terminal segments, in the order the video plays them. */
-const TAPES = ["00-title.tape", "01-scenarios.tape", "02-ledger-case.tape", "04-mcp.tape"];
+const TAPES = [
+  "00-title.tape",
+  "01-scenarios.tape",
+  "02-ledger-case.tape",
+  "04-mcp.tape",
+  "05-our-payment.tape",
+];
 
 /** Runs one step from the repository root, refusing to continue on failure. */
 function run(command: string, args: readonly string[]): void {

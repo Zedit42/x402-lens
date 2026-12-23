@@ -31,6 +31,20 @@ const PORT = 4398;
 /** The x402-shaped settlement the arranged ledger-case receipt belongs to. */
 const SHAPED = "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2";
 
+/** The ordinary SEP-41 transfer, used to show a receipt for the wrong hash. */
+const TRANSFER = "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c";
+
+/** A receipt that names the other transaction: the page refuses to compare it. */
+const WRONG_RECEIPT = Buffer.from(
+  JSON.stringify({
+    success: false,
+    transaction: SHAPED,
+    network: "stellar:testnet",
+    errorReason: "settle_exact_stellar_transaction_failed",
+  }),
+  "utf8",
+).toString("base64");
+
 if (!existsSync(join(DIST, "index.html"))) {
   throw new Error("run `pnpm -C apps/web build` first: apps/web/dist is missing");
 }
@@ -81,6 +95,14 @@ await page.route("**/*", async (route) => {
     });
     return;
   }
+  if (url.endsWith(`/transactions/${TRANSFER}`)) {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: readFileSync(join(FIXTURES, "tx-transfer.json"), "utf8"),
+    });
+    return;
+  }
   await route.abort();
 });
 
@@ -110,6 +132,18 @@ await page.getByText("This payment settled. Do not retry.").first().waitFor({ ti
 await page.waitForTimeout(3000);
 await scrollTo(435);
 await page.waitForTimeout(3000);
+
+// A receipt that names another transaction: the page will not compare it, and
+// says so in a sentence of its own instead of raising the banner.
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.fill("#hash", TRANSFER);
+await page.fill("#header", `PAYMENT-RESPONSE: ${WRONG_RECEIPT}`);
+await page.click("button.go");
+await page
+  .getByText("This receipt is for a different transaction")
+  .first()
+  .waitFor({ timeout: 8000 });
+await page.waitForTimeout(3600);
 
 await context.close();
 await browser.close();

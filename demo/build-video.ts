@@ -50,6 +50,7 @@ const SEGMENTS: readonly Segment[] = [
   },
   { file: join(OUT, "seg3-explorer", "explorer.webm"), captions: [["c3", 0, 99]] },
   { file: join(OUT, "seg4-web", "web.webm"), captions: [["c3b", 0, 99]] },
+  { file: join(OUT, "seg5-our-payment.mp4"), captions: [["c6", 0, 99]] },
   { file: join(OUT, "seg4-mcp.mp4"), captions: [["c4", 0, 99]] },
 ];
 
@@ -130,7 +131,8 @@ const NAMES = [
   "seg2-ledger-case",
   "seg3-explorer",
   "seg4-web",
-  "seg5-mcp",
+  "seg5-our-payment",
+  "seg6-mcp",
 ];
 /** Where in each segment the still is taken, as a fraction or as seconds.
  * Segment 3 (the explorer) is scrolled to the bottom by 8s, which pushes the
