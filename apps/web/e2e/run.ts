@@ -23,9 +23,10 @@ const DIST = join(HERE, "..", "dist");
 const FIXTURES = join(HERE, "..", "test", "fixtures");
 const SHOTS = join(HERE, "..", "..", "..", "demo", "out", "e2e");
 
-/** The three example hashes, as the page's own example list names them. */
+/** The four example hashes, as the page's own example list names them. */
 const EXAMPLES = {
   trade: "7eb6ac0c795412c6497f7b334ec72fecdfc500a55e01313fca94694e01cf095d",
+  shaped: "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2",
   transfer: "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c",
   feeBump: "b186caccbd4941c971442337aab30e0264f432862a1c9e1a695e36ffbfba5aef",
 } as const;
@@ -33,6 +34,7 @@ const EXAMPLES = {
 /** Which recorded body answers which hash. */
 const BODY_FOR: Record<string, string> = {
   [EXAMPLES.trade]: "tx-not-x402.json",
+  [EXAMPLES.shaped]: "tx-x402-shaped.json",
   [EXAMPLES.transfer]: "tx-transfer.json",
   [EXAMPLES.feeBump]: "tx-transfer-fee-bump.json",
 };
@@ -131,26 +133,40 @@ await expectText(page, "This transaction does not look like an x402 exact paymen
 await expectText(page, "No pipeline is shown");
 await page.screenshot({ path: join(SHOTS, "desktop-not-x402.png"), fullPage: true });
 
-// 3. A SEP-41 transfer: shape match, six stages, five of them unobservable.
+// 3. The x402-shaped transfer: all four conditions, six stages, five of them
+//    unobservable.
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.getByRole("link", { name: /SEP-41 transfer shape only/u }).click();
+await page.getByRole("link", { name: /SEP-41 transfer, payer authorized/u }).click();
 await expectText(page, "Looks like an x402 exact payment");
-await expectText(page, "This does not");
+await expectText(page, "All four conditions hold");
+await expectText(page, "does not confirm an x402 payment was made");
 await expectText(page, "not observable from the ledger");
-await page.screenshot({ path: join(SHOTS, "desktop-transfer.png"), fullPage: true });
+await page.screenshot({ path: join(SHOTS, "desktop-shaped.png"), fullPage: true });
 
-// 4. The ledger case: the arranged receipt against the transfer.
-await page.goto(`${BASE}/tx/${EXAMPLES.transfer}?example=header`, { waitUntil: "load" });
+// 4. The ledger case: the arranged receipt against the x402-shaped transaction.
+await page.goto(`${BASE}/tx/${EXAMPLES.shaped}?example=header`, { waitUntil: "load" });
 await expectText(page, "This payment settled. Do not retry.");
 await expectText(page, "Receipt you supplied");
 await expectText(page, "settle_exact_stellar_transaction_failed");
 await page.screenshot({ path: join(SHOTS, "desktop-settled-banner.png"), fullPage: true });
 
-// 5. The fee-bump example: the sponsor is the fee payer.
+// 5. A SEP-41 transfer whose payer sent the transaction itself is not
+//    x402-shaped: the page shows the facts and refuses the shape.
 await page.goto(`${BASE}/`, { waitUntil: "load" });
-await page.getByRole("link", { name: /SEP-41 transfer, fee bump/u }).click();
+await page
+  .getByRole("link", { name: /SEP-41 transfer, payer sent it/u })
+  .first()
+  .click();
+await expectText(page, "transfer, not x402-shaped");
+await expectText(page, "No pipeline is shown");
+await page.screenshot({ path: join(SHOTS, "desktop-not-shaped.png"), fullPage: true });
+
+// 5b. The fee-bump example: the sponsor is the fee payer, and the shape still
+//     fails because the payer is the inner source.
+await page.goto(`${BASE}/`, { waitUntil: "load" });
+await page.getByRole("link", { name: /SEP-41 transfer, fee bump, payer sent it/u }).click();
 await expectText(page, "fee bump (the fee was paid by a sponsor)");
-await expectText(page, "Looks like an x402 exact payment");
+await expectText(page, "transfer, not x402-shaped");
 
 // 6. Pasted input: a seed is refused with no request, and nothing echoes it back.
 const seed = await page.evaluate(() => {
@@ -198,7 +214,7 @@ if ((await page.content()).includes(seed)) {
 
 // 7. Mobile: the same transaction at a phone width.
 await page.setViewportSize({ width: 390, height: 844 });
-await page.goto(`${BASE}/tx/${EXAMPLES.transfer}?example=header`, { waitUntil: "load" });
+await page.goto(`${BASE}/tx/${EXAMPLES.shaped}?example=header`, { waitUntil: "load" });
 await expectText(page, "This payment settled. Do not retry.");
 await page.screenshot({ path: join(SHOTS, "mobile-settled-banner.png"), fullPage: true });
 
@@ -209,6 +225,7 @@ if (consoleErrors.length > 0) {
 await browser.close();
 server.close();
 process.stdout.write(
-  `e2e ok: 7 checks, screenshots in demo/out/e2e/\n` +
-    "  desktop-home.png desktop-not-x402.png desktop-transfer.png desktop-settled-banner.png mobile-settled-banner.png\n",
+  `e2e ok: 8 checks, screenshots in demo/out/e2e/\n` +
+    "  desktop-home.png desktop-not-x402.png desktop-shaped.png desktop-settled-banner.png\n" +
+    "  desktop-not-shaped.png mobile-settled-banner.png\n",
 );
