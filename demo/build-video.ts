@@ -132,13 +132,20 @@ const NAMES = [
   "seg4-web",
   "seg5-mcp",
 ];
+/** Where in each segment the still is taken, as a fraction or as seconds.
+ * Segment 3 (the explorer) is scrolled to the bottom by 8s, which pushes the
+ * weak-correlation banner off the top of the frame; its still is taken before
+ * the scroll so the banner is whole. */
+const FRAME_SECONDS: Record<number, number> = { 3: 6 };
+
 built.forEach((file, index) => {
   const seconds = execFileSync(
     "ffprobe",
     ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", file],
     { encoding: "utf8" },
   ).trim();
-  const at = (Number(seconds) * 0.55).toFixed(2);
+  const fixed = FRAME_SECONDS[index];
+  const at = fixed === undefined ? (Number(seconds) * 0.55).toFixed(2) : fixed.toFixed(2);
   const target = join(FRAMES, `${NAMES[index] ?? `seg${String(index)}`}.png`);
   execFileSync(
     "ffmpeg",

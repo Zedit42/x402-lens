@@ -28,8 +28,8 @@ const FIXTURES = join(ROOT, "apps", "web", "test", "fixtures");
 const OUT_DIR = join(HERE, "out", "seg4-web");
 const PORT = 4398;
 
-/** The transfer the arranged ledger-case receipt belongs to. */
-const TRANSFER = "8eaa21fb1f8dd0cebeb05bccfdc17ab2a6afdee3093804f54f6771f372530d8c";
+/** The x402-shaped settlement the arranged ledger-case receipt belongs to. */
+const SHAPED = "e1428dc4e464e8dd7197b74e998a2c57745d70b690363824b1eb8fa16ef07cb2";
 
 if (!existsSync(join(DIST, "index.html"))) {
   throw new Error("run `pnpm -C apps/web build` first: apps/web/dist is missing");
@@ -73,11 +73,11 @@ await page.route("**/*", async (route) => {
     await route.continue();
     return;
   }
-  if (url.endsWith(`/transactions/${TRANSFER}`)) {
+  if (url.endsWith(`/transactions/${SHAPED}`)) {
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: readFileSync(join(FIXTURES, "tx-transfer.json"), "utf8"),
+      body: readFileSync(join(FIXTURES, "tx-x402-shaped.json"), "utf8"),
     });
     return;
   }
@@ -96,7 +96,7 @@ await page.goto(`${BASE}/`, { waitUntil: "load" });
 await page.waitForTimeout(2600);
 
 // A SEP-41 transfer: the shape match, then the transfer rows and the pipeline.
-await page.goto(`${BASE}/tx/${TRANSFER}`, { waitUntil: "load" });
+await page.goto(`${BASE}/tx/${SHAPED}`, { waitUntil: "load" });
 await page.getByText("Looks like an x402 exact payment").first().waitFor({ timeout: 8000 });
 await page.waitForTimeout(2200);
 await scrollTo(300);
@@ -105,7 +105,7 @@ await page.waitForTimeout(2400);
 // The arranged ledger-case receipt: the banner first, then the pipeline and the
 // condition sentence. The page is 1515px tall at 1080px viewport, so the second
 // scroll is to its bottom.
-await page.goto(`${BASE}/tx/${TRANSFER}?example=header`, { waitUntil: "load" });
+await page.goto(`${BASE}/tx/${SHAPED}?example=header`, { waitUntil: "load" });
 await page.getByText("This payment settled. Do not retry.").first().waitFor({ timeout: 8000 });
 await page.waitForTimeout(3000);
 await scrollTo(435);
