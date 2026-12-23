@@ -21,8 +21,8 @@ pnpm -C apps/web build && pnpm -C apps/web serve   # the public page, locally
 pnpm verify                                    # format, lint, typecheck, test, secret-scan
 ```
 
-The public explorer is deployed at: _placeholder — Vercel is configured but not
-connected to this repository yet, so there is no live URL to name._
+The public explorer is deployed at **https://x402-lens.vercel.app** — a static
+build of `apps/web/dist`, imported from this repository by Vercel.
 
 Demo video: _placeholder — link to be added when the recording is published._
 (`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
@@ -557,12 +557,18 @@ source:
   driven by Playwright against the real build (desktop and mobile), which is what
   proved it loads its bundle under the CSP at all; the local explorer has no
   browser test.
-- **Vercel is not connected to this repository.** No deploy token exists here, so
-  no deploy was run and there is no live URL. `vercel.json` declares the static
+- **Vercel deploys through the repository import; no token exists in this shell.**
+  The site is live at https://x402-lens.vercel.app and is built by Vercel from
+  this repository with no dashboard settings: `vercel.json` declares the static
   build, the output directory, the security headers and the `/tx/<hash>` rewrite,
   and `node scripts/verify-vercel-build.mjs` runs the declared install and build
   commands from the repository root and asserts the output directory and an
-  unchanged lockfile — the check that was possible, not the deploy.
+  unchanged lockfile. `vercel whoami` finds no credentials here and
+  `VERCEL_TOKEN` is unset, so nothing in this repository can deploy or roll back
+  on its own — that is a person pressing a button. The live page was driven once
+  with Playwright after the deploy (all four examples, the unknown-hash page, the
+  arranged-header banner and a phone-width viewport), and its `last-modified`
+  header was checked to be later than the push.
 - **The public page cannot see most of the pipeline.** Of the six stages only
   `confirm` is on the ledger; the other five are marked "not observable from the
   ledger" rather than filled in. An x402 verdict is also out of reach without a
