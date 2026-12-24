@@ -12,8 +12,8 @@ for a transaction that is still pending *and* for one the ledger then recorded a
 first and reports `outcome: "ok", retryable: false` when the money already moved.
 
 Three surfaces, one diagnosis: **MCP tools for agents**, a **local explorer**
-over the trace store, and a **public web explorer** that needs nothing installed
-— paste a Stellar transaction hash and see the same six-stage pipeline as far
+over the trace store, and a **public web explorer** that needs nothing installed:
+paste a Stellar transaction hash and see the same six-stage pipeline as far
 as the ledger can speak to it.
 
 ```bash
@@ -23,15 +23,15 @@ pnpm -C apps/web build && pnpm -C apps/web serve   # the public page, locally
 pnpm verify                                    # format, lint, typecheck, test, secret-scan
 ```
 
-The public explorer is deployed at **https://x402-lens.vercel.app** — a static
+The public explorer is deployed at **https://x402-lens.vercel.app**, a static
 build of `apps/web/dist`, imported from this repository by Vercel.
 
-Demo video: _placeholder — link to be added when the recording is published._
-(`pnpm -C demo record` rebuilds it locally; see [Recording the demo](#recording-the-demo).)
+Demo video (about 100 s): <https://www.youtube.com/watch?v=fkEgsVCNfyU>
+(`pnpm -C demo record` rebuilds it locally; see [`demo/README.md`](demo/README.md).)
 See [`docs/SDK_NOTES.md`](docs/SDK_NOTES.md) for the reconciliation with
-`@x402/stellar` 2.34.0. CI runs on GitHub Actions — the latest green run is
-[run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
-at `5452811` (60 s, 21 steps); the numbers in this README are local measurements
+`@x402/stellar` 2.34.0. CI runs on GitHub Actions; the latest green run is
+[run 51346256472](https://github.com/Zedit42/x402-lens/actions/runs/51346256472),
+at `bed0490` (92 s, 21 steps); the numbers in this README are local measurements
 on macOS, not CI output.
 
 ## How to run
@@ -50,7 +50,7 @@ pnpm verify                                   # format, lint, typecheck, test, s
 
 The live public explorer needs no install at all: **https://x402-lens.vercel.app**.
 
-Environment variables are **names only** in [`.env.example`](.env.example) — no
+Environment variables are **names only** in [`.env.example`](.env.example): no
 values are committed anywhere: `X402_LENS_NETWORK`, `X402_LENS_HORIZON_URL`,
 `X402_LENS_RPC_URL`, `X402_LENS_FACILITATOR_URL`, `X402_LENS_TIMEOUT_MS`,
 `X402_LENS_CACHE_TTL_MS`, `X402_LENS_STORE_MAX_TRACES`,
@@ -104,7 +104,7 @@ chosen by the network the lookup answered on).
 
 **None of these transactions are ours.** They were found by scanning public
 Horizon for operations with the x402 shape; who made them and why is not known
-to this repository. They are cited as examples, not as our own settlements — see
+to this repository. They are cited as examples, not as our own settlements; see
 "Ours, a real x402 payment" below for the one transaction this project did make.
 
 What is **arranged** (constructed here, not observed) is marked everywhere it
@@ -120,9 +120,9 @@ One transaction in this repository is ours, and it is the only one:
 | transaction | `f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7` (testnet, ledger 6401382, `successful: true`) | <https://stellar.expert/explorer/testnet/tx/f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7> |
 | payer | `GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L` | <https://stellar.expert/explorer/testnet/account/GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L> |
 | payee | `GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS` | <https://stellar.expert/explorer/testnet/account/GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS> |
-| asset | XLM, the native contract `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | — |
-| amount | `1000000` stroops = **0.1000000 XLM** | — |
-| fee | paid by a sponsor: the settlement is a fee-bump transaction whose source is the facilitator's account, not the payer's | — |
+| asset | XLM, the native contract `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` | none |
+| amount | `1000000` stroops = **0.1000000 XLM** | none |
+| fee | paid by a sponsor: the settlement is a fee-bump transaction whose source is the facilitator's account, not the payer's | none |
 
 We created this one ourselves: `examples/pay` generates a throwaway key with
 `Keypair.random()` **in memory**, funds it through friendbot, serves one
@@ -146,7 +146,7 @@ What was **observed** for this payment: the facilitator's `/verify` returned
 answers `successful: true` for it. What was **not** kept: the resource server's
 `PAYMENT-RESPONSE` header beyond its `success` field. So the receipt shown beside
 this transaction in a diagnosis is the ledger's own resolution, not a stored
-header — the arranged header belongs to the `e142…` example and to nothing else.
+header; the arranged header belongs to the `e142…` example and to nothing else.
 
 ## Layout
 
@@ -200,7 +200,7 @@ the schemas are the ones the server validates against:
 | `x402_trace` | `traceId` | `traceId` and every attempt, oldest first, each with its `sequence`, `recordedAt` and `Diagnosis` |
 
 All three refuse a Stellar secret seed in any field before doing anything else,
-and all three return `structuredContent` shaped like `Diagnosis` — a stringified
+and all three return `structuredContent` shaped like `Diagnosis`: a stringified
 Diagnosis is never the result.
 
 ### Live testnet tests
@@ -228,7 +228,7 @@ the reply shape the testnet answered on the day they were recorded.
 
 `@x402-lens/store` is append-only: a stored attempt is never edited, and the API
 has no update or delete. The only statement that removes rows is the retention
-pass, which drops *whole traces* — every attempt of the oldest payments — rather
+pass, which drops *whole traces* (every attempt of the oldest payments) rather
 than rewriting a record. Limits are configurable (defaults: 7 days, 1000 traces,
 8 MiB of diagnosis text) and run on each append.
 
@@ -249,7 +249,7 @@ separates them, and the digest is stable across a settle retry because
 `@x402/core` re-sends the same payload object rather than re-signing it.
 
 When no payload is available the id falls back to the five fields, and
-`evidence.traceCorrelation` says `"parameters"` instead of `"payment"` — two
+`evidence.traceCorrelation` says `"parameters"` instead of `"payment"`; two
 distinct payments with identical parameters are then **not** distinguishable.
 That is the limit, stated rather than hidden; the digest itself is in
 `evidence.paymentDigest`.
@@ -258,7 +258,7 @@ That is the limit, stated rather than hidden; the digest itself is in
 
 `examples/broken` is the demo, and the only package in this repository that may
 sign: it is the only importer of `@x402/stellar`'s client. Nothing under
-`packages/` can import it — an eslint rule
+`packages/` can import it: an eslint rule
 (`@typescript-eslint/no-restricted-imports`) refuses the import, and the same
 rule set refuses signing primitives inside the packages.
 
@@ -266,7 +266,7 @@ rule set refuses signing primitives inside the packages.
 | --- | --- | --- | --- |
 | `missing-trustline` | **real testnet**, ledger 6371468 | `TrustlineMissingError` before signing | `failed` / `no_trustline` |
 | `insufficient-balance` | **real testnet**, ledger 6371468 | `InsufficientBalanceError` before signing | `failed` / `insufficient_balance` |
-| `no-payment-response` | **arranged** — local stub resource server | 402 with neither receipt header | `failed` / `payment_response_missing` |
+| `no-payment-response` | **arranged**: local stub resource server | 402 with neither receipt header | `failed` / `payment_response_missing` |
 | `ledger-success-facilitator-failed` | **real testnet transaction, ledger 6389637**, with an **arranged facilitator reply** | facilitator says `settle_exact_stellar_transaction_failed`, ledger recorded the hash `SUCCESS` | `ok` / `cause: null`, `retryable: false` |
 
 **Two of the four are arranged, and both say so in their fixture.**
@@ -284,11 +284,11 @@ payer (`GAUVRPKP…`) is not the transaction's source, whose authorization entry
 names that payer, and whose root invocation has no sub-invocations. Its
 **facilitator reply is arranged**: no facilitator is known to have reported a
 failure for this transaction, and the header was constructed for the demo. The
-fixture says both in one line — *"Real x402-shaped settlement on testnet. The
-facilitator reply is arranged."* — records `"source": "arranged-ledger-lookup"`
+fixture says both in one line, *"Real x402-shaped settlement on testnet. The
+facilitator reply is arranged."*, and records `"source": "arranged-ledger-lookup"`
 and `"realTestnet": true` (the ledger half is real), and carries the
 caller-supplied `resolution`. Drop that resolution and the same reply diagnoses
-as `settlement_pending` with `retryable: false` — an assertion in the test suite.
+as `settlement_pending` with `retryable: false`, an assertion in the test suite.
 
 **The transaction is not ours.** `e1428dc4…` was found by scanning Horizon for a
 transfer with the x402 shape; who made that payment, and why, is not known to
@@ -303,8 +303,8 @@ itself the proof. `X402_LENS_EXAMPLE_SEED` is only read by
 `.env.example`, no value is), and when it is unset the scripts print which
 variable they need instead of crashing.
 
-Both receipt header names are read — v2 `PAYMENT-RESPONSE` and v1
-`X-PAYMENT-RESPONSE` — and neither is ever written by anything here
+Both receipt header names are read (v2 `PAYMENT-RESPONSE` and v1
+`X-PAYMENT-RESPONSE`), and neither is ever written by anything here
 (`packages/core/src/headers.ts`, 9 tests).
 
 ```bash
@@ -339,7 +339,7 @@ It is a viewer and only a viewer:
 - **Answers GET and HEAD only.** `POST`/`PUT`/`PATCH`/`DELETE` get 405 with
   `Allow: GET, HEAD`.
 - **Escapes everything.** No `dangerouslySetInnerHTML`, no `innerHTML`, no
-  `insertAdjacentHTML` — enforced by an eslint `no-restricted-syntax` rule and by
+  `insertAdjacentHTML`, enforced by an eslint `no-restricted-syntax` rule and by
   a source-level test, and there is no CSS-in-JS or templating layer to route
   around it. A hostile `traceId` in the store renders as text.
 - **Makes no outbound request.** No font, no script, no stylesheet fetch; the
@@ -351,12 +351,12 @@ Three things it must not blur, and does not:
 
 | | how it shows |
 | --- | --- |
-| `settlement_pending` vs `failed` | different badge colour **and** different words: "settlement_pending — not settled yet" vs "failed". A pending payment is never styled as a failed one. |
+| `settlement_pending` vs `failed` | different badge colour **and** different words: the pending badge reads "settlement_pending" with the words "not settled yet" in it, against "failed". A pending payment is never styled as a failed one. |
 | `retryable` | written out on every attempt: "retryable: no" / "retryable: yes". |
 | `traceCorrelation: "parameters"` | a visible banner on the detail view saying the trace was grouped by parameters alone and that two separate payments with the same parameters would appear as one payment with multiple attempts. |
 
 The condition sentence is rendered exactly as the engine produced it. The
-explorer adds no advice and no command — the word "remediation" does not appear
+explorer adds no advice and no command: the word "remediation" does not appear
 in it, and the UI has no text that suggests an action.
 
 **One caveat, recorded rather than hidden.** The store's writer checkpoints its
@@ -380,8 +380,8 @@ pnpm -C apps/web serve      # http://127.0.0.1:4399/
 **What it does.** Two Horizon reads, both `GET`: `horizon-testnet` first, then
 `horizon.stellar.org` if testnet does not know the hash, and the page says which
 one answered. A 3-second `AbortController` deadline per request. The envelope is
-decoded in the browser by a minimal XDR reader — the Stellar SDK is not in the
-bundle at all — to find an `invokeHostFunction` calling SEP-41
+decoded in the browser by a minimal XDR reader (the Stellar SDK is not in the
+bundle at all) to find an `invokeHostFunction` calling SEP-41
 `transfer(from, to, amount)`, the accounts around it and the fee payer.
 
 **What it cannot show.** The chain records the settlement and nothing else. Of the
@@ -407,7 +407,7 @@ like an x402 exact payment on Stellar" and no diagnosis.
 value in the second box and it is handed to core's `diagnose()`. If the receipt
 says failed and the ledger says successful, the page shows the banner: *"This
 payment settled. Do not retry."* That verdict is `evidence.facilitatorContradictedLedger`
-from the engine — the web page does not carry its own copy of the rule.
+from the engine; the web page does not carry its own copy of the rule.
 
 **Your input stays in your browser.** There is no backend. The header value is
 never put in the URL, never written to `localStorage` or `sessionStorage`, and
@@ -421,7 +421,7 @@ and **no request is made**. A pasted signed payload or raw envelope is refused
 with "Signed payloads are payment authorizations. This tool never accepts them."
 
 **Its limits are the ledger's.** Public Horizon is rate-limited and not an
-archive — a hash that is not found says "not found on testnet or mainnet", which
+archive: a hash that is not found says "not found on testnet or mainnet", which
 is not a statement about any payment, and a timeout or a 5xx says
 "indeterminate", which is never reported as `failed`. There is no
 `localStorage`, no history, no search beyond the one hash you paste.
@@ -440,18 +440,18 @@ is: `7eb6ac0c…` is a contract call to `trade` (not an x402 payment);
 `e1428dc4…` has the x402 exact shape and carries the badge "x402 shape";
 `8eaa21fb…` and `b186cacc…` (the second with a fee bump) are SEP-41 transfers
 whose payer sent the transaction itself, and carry the badge "transfer, not
-x402-shaped"; and `f50379e3…` is **ours** — the one real x402 payment this project
+x402-shaped"; and `f50379e3…` is **ours**, the one real x402 payment this project
 made on testnet, badge "ours, a real x402 payment" (see "Ours, a real x402
 payment" above). Matching the shape confirms nothing about whether an x402 payment
-was made. The ledger case's header is **arranged** — constructed for the demo,
-and no facilitator is known to have reported a failure for this transaction —
+was made. The ledger case's header is **arranged** (constructed for the demo,
+and no facilitator is known to have reported a failure for this transaction),
 and the word appears only for the example, never for a value a user pastes. When
 `?example=header` is opened the page says so twice: a strip above the banner
 reads "Example: the facilitator reply below is arranged. The ledger record is
 real.", the banner itself says "The receipt says the facilitator reported a
 failure …", and the receipt heading reads "Example receipt (arranged)". A
 receipt typed into the form is headed "Receipt you supplied" and the page does
-not use the word arranged at all — the same receipt, the same banner, no
+not use the word arranged at all: the same receipt, the same banner, no
 provenance claim.
 
 The page names the two native asset contract ids it knows (`SDK_NOTES` §33), so a
@@ -461,7 +461,7 @@ stroops)". Any other contract keeps its id and is given no unit.
 **A receipt for another transaction is not compared.** A `PAYMENT-RESPONSE`
 value carries the hash of the transaction it answers for. If that hash is not
 the one on the page, the receipt is dropped before anything is compared: no
-banner, no cause taken from it, no pipeline stage built from it — and a sentence
+banner, no cause taken from it, no pipeline stage built from it, and a sentence
 of its own says so, naming the hash the receipt carried (shortened):
 *"This receipt is for a different transaction (e1428d…f07cb2). It was not
 compared."* For the same reason `?example=header` is honoured only at the one
@@ -479,7 +479,7 @@ them. Each line names what the spec says, what this build does, and why. The
 
 **Read-only, restated precisely.** The lens never signs and never broadcasts to
 Stellar. `x402_submit` forwards a payload the caller already signed, and that can
-settle a real payment — so "never submits" as §3 phrases it is not accurate about
+settle a real payment, so "never submits" as §3 phrases it is not accurate about
 this tool. What is accurate is the sentence above, and it is the one used in the
 tool description, the README and the spec notes.
 
@@ -488,7 +488,7 @@ tool description, the README and the spec notes.
    payload without a signer, so the tool forwards a payload signed outside the
    lens and diagnoses the reply. It never retries automatically: a resubmission
    is the caller's decision, made with the `Diagnosis` in hand. `SDK_NOTES` §6.
-2. **`retryable` describes a new payment only — deliberate deviation from
+2. **`retryable` describes a new payment only: deliberate deviation from
    `BUILD_SPEC.md:133`.** The spec says `settlement_pending` is retryable ("Wait
    and re-check"). This tool reports `outcome: "settlement_pending",
    retryable: false`, because while a broadcast hash is unresolved a *new*
@@ -514,7 +514,7 @@ tool description, the README and the spec notes.
    `@x402/stellar` 2.34.0 types only two errors the lens cares about
    (`TrustlineMissingError`, `InsufficientBalanceError`). A spend-controls refusal
    comes from `@x402/core` as an untyped `Error`, so the lens matches one message
-   prefix — a version-bound string copy. If the wording ever changes the match
+   prefix: a version-bound string copy. If the wording ever changes the match
    stops and the throw falls back to `unknown` with `name` and `message`
    preserved in the evidence. `SDK_NOTES` §9, §13.
 7. **An unrecognised client exception is `unknown`, never `no_trustline`.**
@@ -533,7 +533,7 @@ tool description, the README and the spec notes.
 9. **The probe reads contract state, not the classic trustline record.**
    `@x402/stellar` 2.34.0 moves a SEP-41 asset by calling
    `transfer(from, to, amount)` on the asset contract, so the balance the
-   facilitator can see is the contract's `balance(account)` — read here with
+   facilitator can see is the contract's `balance(account)`, read here with
    `simulateTransaction`, whose diagnostic event carries the same two strings the
    SDK's own client matches on. No Horizon account lookup is used for the
    balance. `SDK_NOTES` §16.
@@ -545,7 +545,7 @@ tool description, the README and the spec notes.
     `diagnose()` takes a `LedgerProbes` implementation rather than fetching
     anything itself, which is what keeps `packages/core` at zero network
     imports. A probe that times out or answers 5xx becomes a null snapshot plus
-    the raw reason in the evidence, and the outcome is `unknown` — never
+    the raw reason in the evidence, and the outcome is `unknown`, never
     `no_trustline` or `insufficient_balance`. `SDK_NOTES` §18.
 12. **A Stellar secret seed is refused at the tool boundary.** §10 says "handle
     keys securely"; this build does not handle keys at all. Every tool input is
@@ -557,15 +557,15 @@ tool description, the README and the spec notes.
     amount would look like one payment with two attempts. The digest separates
     them and is stable across a settle retry because `@x402/core` re-sends the
     same payload object. With no payload the id falls back to the five fields and
-    `evidence.traceCorrelation` says `"parameters"` — a visible, tested limit
+    `evidence.traceCorrelation` says `"parameters"`, a visible, tested limit
     rather than a silent one. `SDK_NOTES` §21, §25.
 14. **Results are structured content, with one schema bound to the type.**
     §11 asks for structured content; a compile-time assertion ties the zod schema
     to `Diagnosis`, so the schema cannot drift from the type without `tsc`
     failing. `SDK_NOTES` §22.
 15. **A payee finding no longer outranks a payer finding.** When both accounts
-    lack a trustline the cause names the payer — the transfer is blocked at the
-    sender, and sending an agent to the payee would be the wrong address — while
+    lack a trustline the cause names the payer (the transfer is blocked at the
+    sender, and sending an agent to the payee would be the wrong address), while
     `evidence.payeeAccount` and `evidence.payeeTrustlineExists` keep the payee's
     finding visible in the same object. `SDK_NOTES` §23.
 16. **Retention drops whole traces; it does not edit a record.** Append-only is
@@ -597,7 +597,7 @@ tool description, the README and the spec notes.
     public Horizon from the browser with no backend and no server of ours. It
     cannot observe the off-chain stages, so `ledgerPipelineFor` renders them
     `not_observable` rather than filling them from the outcome, and an x402
-    verdict is only reached when a receipt is pasted — otherwise the page says
+    verdict is only reached when a receipt is pasted; otherwise the page says
     the transaction *matches the SEP-41 transfer shape* and does not confirm a
     payment. `SDK_NOTES` §29.
 21. **The render primitives live in `@x402-lens/ui`, not in the explorer.**
@@ -631,7 +631,7 @@ tool description, the README and the spec notes.
     transfer whose payer IS the transaction source was never an x402 payment. The
     page now applies the four conditions a facilitator's own verification applies
     (`:460`-`:716`): transfer with three arguments, payer not the source, an
-    authorization entry naming the payer, no sub-invocations — and says
+    authorization entry naming the payer, no sub-invocations, and says
     "transfer, not x402-shaped" with the failed condition named, showing no
     diagnosis. The examples were re-searched over 20 000 operations of each
     network; `e1428dc4…` is the one positive example, and `8eaa21fb…` and
@@ -644,9 +644,9 @@ tool description, the README and the spec notes.
     against `Asset.native().contractId()` offline in a probes test) and a
     transfer of one reads "XLM (native)" with the amount as "1.0000000 XLM
     (10000000 stroops)"; an unknown contract gets no ticker. The constructed
-    receipt is labelled where the reader looks first — a strip above the banner,
+    receipt is labelled where the reader looks first: a strip above the banner,
     "The receipt says …" in the banner itself and an "Example receipt
-    (arranged)" heading — driven by `?example=header` alone, so a receipt typed
+    (arranged)" heading, driven by `?example=header` alone, so a receipt typed
     into the form is never called arranged. `SDK_NOTES` §32, §33.
 
 26. **The page refuses a receipt that names another transaction.** A receipt
@@ -685,7 +685,7 @@ tool description, the README and the spec notes.
 
 Every number below was measured on the machine and runtime named here, with
 `pnpm bench` (and `pnpm bench --live` for the numbers that need the testnet),
-on 2026-12-22. The script is in the repository — `scripts/bench.ts` — so the
+on 2026-12-22. The script is in the repository (`scripts/bench.ts`), so the
 measurement can be repeated rather than taken on trust. Nothing in this table is
 an estimate, and anything not measured is listed under **Limits** instead.
 
@@ -695,15 +695,15 @@ local machine.
 
 | what | how it was measured | result | spec budget |
 | --- | --- | --- | --- |
-| `diagnose()`, happy path (settled reply, no hash) | 50 batches × 2000 calls, per-call mean; `process.hrtime.bigint()` | median **1.18 µs**, p95 **1.58 µs** (min 1.11, max 1.93) | < 10 ms — met by three orders of magnitude |
-| probe calls on the happy path | a probe object that rejects if called, installed on the exchange; 100 diagnoses | **0 calls** | "no probe on the happy path" — met |
-| cold probe read, `readAccount` | 12 fresh `LedgerReader`s (empty cache), so the RPC really is hit | median **329.9 ms**, p95 **490.1 ms** (min 322.0, max 490.1) | — |
-| `diagnose()` with probes, cold cache | 12 fresh readers through the engine, `simulation_failed` → ledger read | median **322.7 ms**, p95 **422.8 ms** (min 320.1, max 422.8) | — |
-| `diagnose()` with probes, warm cache | 100 iterations, one reader, cache inside its 5 s TTL | median **0.01 ms**, p95 **0.02 ms** (max 0.78); **cold p95 422.8 ms** (from the row above) | < 500 ms — met with and without the cache |
-| explorer `StoreReader.list()`, 1200 traces | 30 runs over a store with 1200 single-attempt traces | median **1.88 ms**, p95 **2.51 ms** | — |
-| explorer `renderList()`, 1200 rows | 10 runs, no pagination | median **1.28 ms**, p95 **1.89 ms** | — |
-| explorer `renderTrace()`, 1 attempt | 30 runs | median **0.01 ms**, p95 **0.11 ms** | — |
-| store, 1000 `append()`s with retention on every append | single timed loop, default retention | **52.5 ms** total, **0.052 ms** per append; after: 1000 traces, 1000 rows, 1 139 890 bytes of diagnosis text | — |
+| `diagnose()`, happy path (settled reply, no hash) | 50 batches × 2000 calls, per-call mean; `process.hrtime.bigint()` | median **1.18 µs**, p95 **1.58 µs** (min 1.11, max 1.93) | < 10 ms, met by three orders of magnitude |
+| probe calls on the happy path | a probe object that rejects if called, installed on the exchange; 100 diagnoses | **0 calls** | "no probe on the happy path", met |
+| cold probe read, `readAccount` | 12 fresh `LedgerReader`s (empty cache), so the RPC really is hit | median **329.9 ms**, p95 **490.1 ms** (min 322.0, max 490.1) | none |
+| `diagnose()` with probes, cold cache | 12 fresh readers through the engine, `simulation_failed` → ledger read | median **322.7 ms**, p95 **422.8 ms** (min 320.1, max 422.8) | none |
+| `diagnose()` with probes, warm cache | 100 iterations, one reader, cache inside its 5 s TTL | median **0.01 ms**, p95 **0.02 ms** (max 0.78); **cold p95 422.8 ms** (from the row above) | < 500 ms, met with and without the cache |
+| explorer `StoreReader.list()`, 1200 traces | 30 runs over a store with 1200 single-attempt traces | median **1.88 ms**, p95 **2.51 ms** | none |
+| explorer `renderList()`, 1200 rows | 10 runs, no pagination | median **1.28 ms**, p95 **1.89 ms** | none |
+| explorer `renderTrace()`, 1 attempt | 30 runs | median **0.01 ms**, p95 **0.11 ms** | none |
+| store, 1000 `append()`s with retention on every append | single timed loop, default retention | **52.5 ms** total, **0.052 ms** per append; after: 1000 traces, 1000 rows, 1 139 890 bytes of diagnosis text | none |
 
 Notes on the numbers, because the honest reading matters more than the digits:
 
@@ -733,14 +733,14 @@ source:
 
 - **CI ran for the first time on 2026-12-22**, on GitHub Actions; the latest
   green run is
-  [run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
-  at `5452811` (60 s, all 21 steps, including the web build and the bundle grep
+  [run 51346256472](https://github.com/Zedit42/x402-lens/actions/runs/51346256472),
+  at `bed0490` (92 s, all 21 steps, including the web build and the bundle grep
   that ship the public explorer). The very first run failed on the `Native module is usable`
   step, because that step required `better-sqlite3` from the repository root
   where pnpm's strict tree does not resolve it; the step now runs from
   `packages/store`, which is the package that declares the dependency. Every
   *performance* figure in this README is still a local measurement on macOS, not
-  CI output — CI runs the tests, not the benchmarks.
+  CI output: CI runs the tests, not the benchmarks.
 - **The local explorer has no committed browser test.** Its markup is asserted as
   text by the test suite and by hand over HTTP; `demo/explorer-video.ts` does open
   it in a real Chromium page (that is how the explorer segment is recorded) and
@@ -755,15 +755,15 @@ source:
   commands from the repository root and asserts the output directory and an
   unchanged lockfile. `vercel whoami` finds no credentials here and
   `VERCEL_TOKEN` is unset, so nothing in this repository can deploy or roll back
-  on its own — that is a person pressing a button. The live page was driven once
+  on its own: that is a person pressing a button. The live page was driven once
   with Playwright after the deploy (all examples, the unknown-hash page, the
   arranged-header banner and a phone-width viewport), and its `last-modified`
   header was checked to be later than the push.
 - **The public page cannot see most of the pipeline.** Of the six stages only
   `confirm` is on the ledger; the other five are marked "not observable from the
   ledger" rather than filled in. An x402 verdict is also out of reach without a
-  receipt: the four-condition shape rule is all the page can read, and it says so
-  — a transaction that meets it is "x402 shape", not a confirmed payment.
+  receipt: the four-condition shape rule is all the page can read, and it says so:
+  a transaction that meets it is "x402 shape", not a confirmed payment.
 - **Only the two native asset contracts are named.** A transfer of anything
   else is shown with its contract id and no ticker, because guessing one would
   be a claim about an asset the page has never seen. There is no asset list,
@@ -789,7 +789,7 @@ source:
   unreachable rather than quietly dropped.
 - **`traceCorrelation: "parameters"` is a real weakness.** When no signed payload
   was captured, `traceId` is derived from network, payer, payee, asset and amount,
-  and two separate payments with those same parameters are indistinguishable —
+  and two separate payments with those same parameters are indistinguishable;
   they read as one payment with two attempts. The evidence field says so and the
   explorer shows a warning banner, but the ambiguity is not solved.
 - **Concurrency beyond two connections in one process is unmeasured.** The store
@@ -810,12 +810,12 @@ source:
   transaction was not made by us: it was found by scanning Horizon, and whose
   payment it is is not known. Only `missing-trustline` and `insufficient-balance`
   are real testnet captures of a client failure (ledger 6371468), and they need
-  no seed — the client throws before signing.
+  no seed: the client throws before signing.
 - **The OpenZeppelin testnet facilitator returns 401 without an API key**, so
   `examples/pay` settles through the public **x402.org** Stellar testnet
   facilitator (`POST https://channels.openzeppelin.com/x402/testnet/supported`
-  answered, verbatim, `{"success":false,"code":401,"error":"Unauthorized"}` —
-  no credential is stored here). The endpoint is read from `X402_FACILITATOR_URL`
+  answered, verbatim, `{"success":false,"code":401,"error":"Unauthorized"}`,
+  and no credential is stored here). The endpoint is read from `X402_FACILITATOR_URL`
   so an operator can point `examples/pay` at OpenZeppelin once they have a key.
   x402.org's `/supported` lists `scheme: "exact"` on `stellar:testnet` with
   `areFeesSponsored: true`, which is what made the settlement possible without a
@@ -831,7 +831,7 @@ source:
   `readTransaction` returns `outcome: "unknown"` for a status it does not
   recognise; that path is covered by a mock and has never been seen live.
 - **`settlementWindow` is carried but never read**, so a hash the ledger does not
-  report is never classified as expired — it stays `settlement_pending`, which is
+  report is never classified as expired: it stays `settlement_pending`, which is
   the conservative direction.
 - **Schema migration beyond `user_version = 1` is a written plan, not code.**
   There is no 1→2 step; the notes describe how one would be added.
@@ -884,8 +884,8 @@ directory is present as well (node-gyp ran during an earlier install); the CI
 step `Native module is usable` asserts the binary loads so a missing prebuild
 fails there rather than at the first tool call. It ran on CI for the first time
 on 2026-12-22 and passed; the latest green run is
-[run 51342154090](https://github.com/Zedit42/x402-lens/actions/runs/51342154090),
-at `5452811`.
+[run 51346256472](https://github.com/Zedit42/x402-lens/actions/runs/51346256472),
+at `bed0490`.
 
 ### Git history scan
 
@@ -894,17 +894,17 @@ scanned with the same CRC16-checked strkey rule the commit hook uses
 (`scripts/secret-scan.mjs` exports the check from `packages/core/src/strkey.ts`):
 
 ```
-history scan: objects=699 blobs_scanned=373 skipped_large_or_missing=0 findings=0
+history scan: objects=704 blobs_scanned=375 skipped_large_or_missing=0 findings=0
 ```
 
-That line is the scan as of `5452811`, the commit just before the one that carries
+That line is the scan as of `bed0490`, the commit just before the one that carries
 this text: no Stellar secret seed, private key block, AWS key, GitHub token, Slack
-token or `sk-…` key in any of the 373 blobs across every commit up to it. The
+token or `sk-…` key in any of the 375 blobs across every commit up to it. The
 commit that adds this sentence was scanned too, by the tree scan in `pnpm verify`
 and by the same history scan re-run before the push; the number above is not
 rewritten by each document commit. The first scan, before the first push, counted
 every object rather than only blobs (317 objects, same zero findings). `.env`, `*.sqlite`,
-`*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed —
+`*.sqlite-wal`, `*.sqlite-shm` and `node_modules` have never been committed;
 the only path in the history matching those patterns is `.env.example`, which
 carries names and no values.
 
@@ -936,7 +936,7 @@ Environment variables are named in `.env.example` (names only, no values):
 `X402_LENS_NETWORK`, `X402_LENS_TIMEOUT_MS`, `X402_LENS_CACHE_TTL_MS`,
 `X402_LENS_STORE_MAX_TRACES`, `X402_LENS_STORE_MAX_AGE_HOURS`,
 `X402_LENS_EXPLORER_HOST`, `X402_LENS_EXPLORER_PORT`, and
-`X402_LENS_EXAMPLE_SEED` — the last one is read **only** by
+`X402_LENS_EXAMPLE_SEED`: the last one is read **only** by
 `examples/broken/src/seed.ts`, only from the environment, and only for a scenario
 that has to actually sign; scenarios 1 and 2 fail before signing and need it
 empty.
@@ -945,40 +945,3 @@ empty.
 read recorded fixtures, and the only network-capable commands (`capture`,
 `bench --live`, `X402_LENS_LIVE=1`) are opt-in and off in CI.
 
-## Recording the demo
-
-The demo video is a build artefact, not a committed file. One command records
-all seven segments and composites them:
-
-```bash
-pnpm install
-pnpm -C demo record
-```
-
-It needs `vhs` (`brew install vhs`) for the five terminal segments, `ffmpeg` for
-the composite, and Chromium for Playwright (`pnpm -C demo exec playwright
-install chromium`), which records the explorer and renders the caption cards.
-
-Output: `demo/out/x402-lens-demo.mp4`, **1920×1080, H.264, about 103 s, no audio**
-— the video is captioned with short English sentences, not narrated. One still
-from each segment is written to `demo/out/frames/`. The segments, the tape files
-and the per-segment commands are in [`demo/README.md`](demo/README.md);
-`demo/out/` is in `.gitignore`.
-
-The segments, in order: the title card; the four broken scenarios; the arranged
-ledger case (the longest, 30 s); the local explorer; the public web explorer,
-where the arranged receipt against a real testnet x402-shaped settlement puts "This payment
-settled. Do not retry." at the top of the page — under the strip that says the receipt
-is arranged — with the transfer rows (XLM (native), 1.0000000 XLM) and the six-stage
-pipeline below, followed by a receipt that names another transaction and the warning
-that replaces comparison; **our own payment**, diagnosed from the saved Horizon record
-with its stellar.expert link; and the MCP walkthrough. In the web segment Horizon is
-answered from the recorded fixture, so the take is deterministic — the caption names
-the page, not a live lookup.
-
-The recording is checked for leaks: every frame in `demo/out/frames/` and 17 sampled
-frames across the finished MP4 were read with OCR and the text searched for a home
-directory, a user name, `localhost`, `.env`, `fromSecret`, a seed-shaped string and
-token patterns — zero matches, and no loopback address either: the pay script is not
-run during the recording, the segment reads the output that was saved from it, and the
-data is byte-identical between takes.

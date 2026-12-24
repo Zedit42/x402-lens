@@ -2,7 +2,7 @@
 # Run from the repository root: vhs demo/tapes/01-scenarios.tape
 #
 # The prompt is set to a neutral "$" so the recording never shows a home
-# directory path (see README, "Recording the demo").
+# directory path (see demo/README.md).
 Output "demo/out/seg1-scenarios.mp4"
 Set FontSize 19
 Set Width 1920

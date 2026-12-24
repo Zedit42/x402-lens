@@ -57,6 +57,15 @@ the diagnosis of recorded fixtures. The pay segment reads the Horizon record
 saved in `apps/web/test/fixtures/tx-ours.json` and prints only the public keys and
 the hash; `examples/pay` is never run, so no keypair is created by a recording.
 
+## Leak check
+
+The recording is checked for leaks: every frame in `demo/out/frames/` and 17
+sampled frames across the finished MP4 are read with OCR and the text searched
+for a home directory, a user name, `localhost`, `127.0.0.1`, `.env`,
+`fromSecret`, a seed-shaped string and token patterns. Zero matches. No loopback
+address appears either: `examples/pay` is never run during a recording, and the
+pay segment reads the output that was saved from it.
+
 ## Re-recording one segment
 
 `pnpm -C demo record` rebuilds everything. To redo a single terminal segment,

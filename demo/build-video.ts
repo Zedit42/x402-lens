@@ -121,7 +121,7 @@ function buildSegment(segment: Segment, index: number): string {
 const built = SEGMENTS.map((segment, index) => buildSegment(segment, index));
 
 // One still from each segment, kept beside the video: the check a reader can
-// redo without a player, and what the README's frame list points at. The time
+// redo without a player, and what demo/README.md points at. The time
 // is a third of the way in, which is past the typing and inside the result.
 const FRAMES = join(OUT, "frames");
 mkdirSync(FRAMES, { recursive: true });

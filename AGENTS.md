@@ -1,4 +1,4 @@
-# AGENTS.md — notes for an agent working in this repository
+# AGENTS.md: notes for an agent working in this repository
 
 `x402-lens` reads the Stellar ledger and tells you why an x402 payment failed,
 instead of repeating what the facilitator said. That distinction matters because
@@ -42,7 +42,7 @@ messages.
 ## The three tools
 
 Every tool returns its answer as **`structuredContent`**, validated against the
-output schema the server declares — a `Diagnosis`, never a string to parse. The
+output schema the server declares: a `Diagnosis`, never a string to parse. The
 same `Diagnosis` is also returned as one short text block beside it.
 
 ### `x402_diagnose`
@@ -69,7 +69,7 @@ Output: `Diagnosis`.
 ### `x402_submit`
 
 Forward a payload that was signed **outside** this server to a facilitator, then
-diagnose the reply. One payload, one call, one diagnosis — the lens never signs
+diagnose the reply. One payload, one call, one diagnosis, and the lens never signs
 and never retries.
 
 | field                 | type                                                                            | meaning                                  |
@@ -97,7 +97,7 @@ An id nothing was filed under returns an empty attempt list, not an error.
 
 `traceId`, `stage`, `outcome` (`ok` | `failed` | `settlement_pending`), `cause`
 (from the closed set, `null` when the outcome is `ok`), `retryable`,
-`condition` (what must be true — a condition, not an instruction), `evidence`
+`condition` (what must be true, a condition and not an instruction), `evidence`
 (what was observed: `payerAccountExists`, `payerNativeBalance`,
 `trustlineExists`, `trustlineLimit`, `assetBalance`, `requestedAsset`,
 `requestedAmount`, `network`, `account`, `accountRole`, `payeeAccount`,
@@ -114,10 +114,10 @@ Amounts are integer strings of stroops everywhere. No field is a float.
 
 `retryable` answers one question only: **may a new payment attempt be issued?**
 
-- `retryable: true` — nothing observed says the money moved. No settlement hash
+- `retryable: true`: nothing observed says the money moved. No settlement hash
   is unresolved, and what failed is something a new attempt can change (an
   expired authorization entry, an unreachable facilitator).
-- `retryable: false` — either the ledger shows a **successful** settlement, in
+- `retryable: false`: either the ledger shows a **successful** settlement, in
   which case a retry would pay twice, or the blocker is a fact about the
   accounts that a retry cannot change (no trustline, an empty balance, a wrong
   asset, a wrong network).
@@ -145,7 +145,7 @@ That package made one real payment on testnet through the public x402.org
 facilitator:
 
 - transaction `f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7`
-  (ledger 6401382, `successful: true`) —
+  (ledger 6401382, `successful: true`),
   <https://stellar.expert/explorer/testnet/tx/f50379e33c3a3d25230cf111caa2d3712c017de12f5a667a061760f8b9f99df7>
 - payer `GBG37BBWP7LBNNHDD5NEDVV7QNRQCHEJOZFLZI2DMZN6O7NYV6C3TX4L`, payee
   `GCNMGODQUJAEU66AF2ZQZHPGNJVAUTGEQE3G3T5B2OLPLH5HPFZKE5PS`, 0.1000000 XLM
